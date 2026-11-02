@@ -70,6 +70,8 @@ model File {
   groupId       String?
   uploaderId    String?
   wrappedDek    String?
+  shamirK       Int?
+  shamirN       Int?
   group         Group?        @relation(fields: [groupId], references: [id], onDelete: SetNull)
   user          User?         @relation(fields: [uploaderId], references: [id], onDelete: SetNull)
   fileShards    FileShard[]
@@ -81,13 +83,15 @@ model File {
 }
 
 model FileShard {
-  id     String @id @default(uuid())
-  fileId String
-  userId String
-  shareX Int
-  shareY String
-  file   File   @relation(fields: [fileId], references: [id], onDelete: Cascade)
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id            String   @id @default(uuid())
+  fileId        String
+  userId        String
+  shareX        Int
+  shareY        String
+  isContributed Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  file          File     @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([fileId, userId])
 }

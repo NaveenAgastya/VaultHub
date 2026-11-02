@@ -21,6 +21,8 @@ export interface UserFile {
   expiresAt: string;
   createdAt: string;
   shareUrl: string;
+  shamirK?: number | null;
+  shamirN?: number | null;
   group?: {
     id: string;
     name: string;
@@ -29,6 +31,12 @@ export interface UserFile {
     name: string | null;
     email: string;
   } | null;
+  fileShards?: Array<{
+    id: string;
+    userId: string;
+    shareX: number;
+    isContributed: boolean;
+  }>;
 }
 
 export interface UserProfileData {
@@ -284,5 +292,129 @@ export async function leaveGroup(groupId: string): Promise<void> {
   const data = await res.json();
   if (!res.ok || !data.success) {
     throw new Error(data.error?.message || "Failed to leave group");
+  }
+}
+
+export interface ShardInfo {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail?: string;
+  shareX: number;
+  isContributed: boolean;
+  shareY?: string;
+  formatted?: string;
+}
+
+export interface FileShardsData {
+  fileId: string;
+  fileToken: string;
+  fileName: string;
+  thresholdK: number;
+  totalMembersN: number;
+  myShard: {
+    id: string;
+    shareX: number;
+    shareY: string;
+    isContributed: boolean;
+    formatted: string;
+  } | null;
+  shards: ShardInfo[];
+  availableSharesCount: number;
+  canReconstruct: boolean;
+}
+
+export async function fetchFileShards(groupId: string, fileId: string): Promise<FileShardsData> {
+  const res = await fetch(`${API_BASE}/api/groups/${groupId}/files/${fileId}/shards`, {
+    headers: getAuthHeaders(),
+    credentials: "include",
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.error?.message || "Failed to load file shards");
+  }
+  return data.data;
+}
+
+export async function initializeFileShards(
+  groupId: string,
+  fileId: string,
+  params: { password?: string; thresholdK?: number; shares?: any[] }
+) {
+  const res = await fetch(`${API_BASE}/api/groups/${groupId}/files/${fileId}/shards`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    credentials: "include",
+    body: JSON.stringify(params),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.error?.message || "Failed to configure Shamir secret sharing");
+  }
+  return data.data;
+}
+
+export async function contributeFileShard(groupId: string, fileId: string) {
+  const res = await fetch(`${API_BASE}/api/groups/${groupId}/files/${fileId}/contribute`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    credentials: "include",
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.error?.message || "Failed to update shard status");
+  }
+  return data.data;
+}
+
+export interface ReconstructResponse {
+  reconstructedKey: string;
+  downloadUrl: string;
+  thresholdK: number;
+  sharesUsed: number;
+  file: {
+    id: string;
+    token: string;
+    originalName: string;
+    mimeType: string;
+    sizeBytes: number;
+    isEncrypted: boolean;
+    iv?: string;
+    salt?: string;
+  };
+}
+
+export async function reconstructFileKey(
+  groupId: string,
+  fileId: string,
+  params?: { customShares?: Array<{ x: number; y: string }>; shareStrings?: string[] }
+): Promise<ReconstructResponse> {
+  const res = await fetch(`${API_BASE}/api/groups/${groupId}/files/${fileId}/reconstruct`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    credentials: "include",
+    body: JSON.stringify(params || {}),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.error?.message || "Failed to reconstruct decryption key");
+  }
+  return data.data;
+}
+
+export async function updateGroupThreshold(
+  groupId: string,
+  thresholdK: number,
+  totalMembersN: number
+): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/groups/${groupId}/threshold`, {
+    method: "PATCH",
+    headers: getAuthHeaders(),
+    credentials: "include",
+    body: JSON.stringify({ thresholdK, totalMembersN }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.error?.message || "Failed to update group threshold");
   }
 }

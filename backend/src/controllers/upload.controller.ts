@@ -239,9 +239,9 @@ export async function createUpload(req:Request ,res:Response){
             });
         }
 
-        //calculate expiration using the frontend's value
-        const expiresAt=new Date(Date.now()+(expirySeconds || 24*60*60)*1000); 
-        
+        // Calculate expiration using the frontend's value (min 5s, max 30 days, default 24h)
+        const validExpirySeconds = Math.max(5, Math.min(30 * 24 * 3600, Number(expirySeconds) || 24 * 3600));
+        const expiresAt = new Date(Date.now() + validExpirySeconds * 1000); 
 
         //step 3: generate unqiue identifiers
         //token: used in the URL to share the file eg.. /file/abc-123
@@ -250,10 +250,6 @@ export async function createUpload(req:Request ,res:Response){
         //storedName: the actual filename inside the S3 bucket
         //we prepend a UUID tp prevent collisions if two users upload a file with the same name
         const storedName = `${crypto.randomUUID()}-${originalName}`;
-
-        //step4: calculate expiration
-        //(currentl set to 1 day based on our recent EC2 code changes so  from 7day to 1 day)
-        //const= new Date(Date.now()+1 * 24 * 60 * 60 * 1000);
 
         //Step 5: Save metadata to the database
         const fileRecord=await prisma.file.create({
@@ -268,9 +264,11 @@ export async function createUpload(req:Request ,res:Response){
                 iv:iv || null ,
                 salt:salt || null ,
                 expiresAt,
-                maxDownloads: Number(maxDownloads) || 10,
+                maxDownloads: maxDownloads !== undefined && maxDownloads !== null && Number(maxDownloads) > 0 ? Number(maxDownloads) : 10,
                 uploaderId: (req as any).user?.id || null,
                 groupId: (req.body as any).groupId || null,
+                shamirK: (req.body as any).shamirK ? Number((req.body as any).shamirK) : null,
+                shamirN: (req.body as any).shamirN ? Number((req.body as any).shamirN) : null,
             },
         });
 

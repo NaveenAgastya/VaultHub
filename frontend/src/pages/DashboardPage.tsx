@@ -18,10 +18,12 @@ import {
   ActionIcon,
   Tooltip,
   Table,
-  Box,
+  Paper,
   Divider,
   CopyButton,
   NumberInput,
+  Progress,
+  PasswordInput,
 } from "@mantine/core";
 import {
   Users,
@@ -40,6 +42,12 @@ import {
   UserCheck,
   RefreshCw,
   ArrowUpRight,
+  Key,
+  Unlock,
+  Sliders,
+  Eye,
+  EyeOff,
+  Layers,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
@@ -52,12 +60,20 @@ import {
   shareFileToGroup,
   leaveGroup,
   deleteUserFile,
+  fetchFileShards,
+  initializeFileShards,
+  contributeFileShard,
+  reconstructFileKey,
+  updateGroupThreshold,
 } from "../lib/authApi";
 import type {
   UserProfileData,
   GroupItem,
   GroupDetailsData,
+  UserFile,
+  FileShardsData,
 } from "../lib/authApi";
+import { decryptFile } from "../lib/crypto";
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
@@ -77,6 +93,18 @@ function formatDate(iso: string): string {
   } catch {
     return iso;
   }
+}
+
+function triggerDownload(buffer: ArrayBuffer, fileName: string, mimeType: string) {
+  const blob = new Blob([buffer], { type: mimeType || "application/octet-stream" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
 export default function DashboardPage() {
@@ -105,16 +133,38 @@ export default function DashboardPage() {
   // File to group state
   const [shareFileToken, setShareFileToken] = useState("");
 
+  // Shamir Secret Sharing modal states
+  const [shamirModalOpened, setShamirModalOpened] = useState(false);
+  const [selectedFileForShamir, setSelectedFileForShamir] = useState<UserFile | null>(null);
+  const [shardsData, setShardsData] = useState<FileShardsData | null>(null);
+  const [loadingShards, setLoadingShards] = useState(false);
+  const [showMyShardKey, setShowMyShardKey] = useState(false);
+  const [pasteShareInput, setPasteShareInput] = useState("");
+  const [manualSharesList, setManualSharesList] = useState<string[]>([]);
+  const [isDecrypting, setIsDecrypting] = useState(false);
+  const [reconstructedPassword, setReconstructedPassword] = useState<string | null>(null);
+
+  // Shamir Initialization modal
+  const [initShamirOpened, setInitShamirOpened] = useState(false);
+  const [initFileTarget, setInitFileTarget] = useState<UserFile | null>(null);
+  const [initPassword, setInitPassword] = useState("");
+  const [initThreshold, setInitThreshold] = useState<number | string>(2);
+
+  // Group Threshold Settings modal
+  const [groupThresholdOpened, setGroupThresholdOpened] = useState(false);
+  const [editThresholdK, setEditThresholdK] = useState<number | string>(2);
+  const [editTotalN, setEditTotalN] = useState<number | string>(3);
+
   // Check auth
   useEffect(() => {
     if (!authLoading && !user) {
-      navigate("/auth", { replace: true });
+      navigate("/auth");
     }
   }, [user, authLoading, navigate]);
 
   const loadData = useCallback(async () => {
-    setLoading(true);
     try {
+      setLoading(true);
       const [profile, userGroups] = await Promise.all([
         fetchUserProfile(),
         fetchUserGroups(),
@@ -141,19 +191,18 @@ export default function DashboardPage() {
       toast.error("Please enter a group name");
       return;
     }
-
-    setIsSubmitting(true);
     try {
-      const created = await createGroup({
+      setIsSubmitting(true);
+      await createGroup({
         name: newGroupName.trim(),
         description: newGroupDesc.trim() || undefined,
         thresholdK: Number(newGroupThreshold) || 2,
         totalMembersN: Number(newGroupTotal) || 3,
       });
-      toast.success(`Group "${created.name}" created!`);
+      toast.success("Group vault created!");
+      setCreateGroupOpened(false);
       setNewGroupName("");
       setNewGroupDesc("");
-      setCreateGroupOpened(false);
       loadData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to create group";
@@ -166,16 +215,15 @@ export default function DashboardPage() {
   const handleJoinGroup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!joinCode.trim()) {
-      toast.error("Please enter a group invite code");
+      toast.error("Please enter an invite code");
       return;
     }
-
-    setIsSubmitting(true);
     try {
-      const joined = await joinGroup(joinCode.trim());
-      toast.success(`Joined "${joined.name}"!`);
-      setJoinCode("");
+      setIsSubmitting(true);
+      await joinGroup(joinCode.trim());
+      toast.success("Joined group vault successfully!");
       setJoinGroupOpened(false);
+      setJoinCode("");
       loadData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to join group";
@@ -186,11 +234,13 @@ export default function DashboardPage() {
   };
 
   const handleOpenGroupDetails = async (groupId: string) => {
-    setGroupDetailsOpened(true);
-    setLoadingGroupDetails(true);
     try {
+      setLoadingGroupDetails(true);
+      setGroupDetailsOpened(true);
       const details = await fetchGroupDetails(groupId);
       setSelectedGroupDetails(details);
+      setEditThresholdK(details.group.thresholdK || 2);
+      setEditTotalN(details.group.totalMembersN || details.group.groupMembers.length);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load group details";
       toast.error(msg);
@@ -209,7 +259,6 @@ export default function DashboardPage() {
       await shareFileToGroup(groupId, shareFileToken);
       toast.success("File added to group!");
       setShareFileToken("");
-      // Refresh details
       const details = await fetchGroupDetails(groupId);
       setSelectedGroupDetails(details);
       loadData();
@@ -241,6 +290,164 @@ export default function DashboardPage() {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to delete file";
       toast.error(msg);
+    }
+  };
+
+  // --- Shamir Handlers ---
+  const handleOpenShamirModal = async (file: UserFile) => {
+    if (!selectedGroupDetails) return;
+    setSelectedFileForShamir(file);
+    setManualSharesList([]);
+    setPasteShareInput("");
+    setReconstructedPassword(null);
+    setShowMyShardKey(false);
+    setShamirModalOpened(true);
+    setLoadingShards(true);
+
+    try {
+      const data = await fetchFileShards(selectedGroupDetails.group.id, file.id);
+      setShardsData(data);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to load shards";
+      toast.error(msg);
+    } finally {
+      setLoadingShards(false);
+    }
+  };
+
+  const handleToggleContribute = async () => {
+    if (!selectedGroupDetails || !selectedFileForShamir) return;
+    try {
+      const res = await contributeFileShard(selectedGroupDetails.group.id, selectedFileForShamir.id);
+      toast.success(res.message || "Shard status updated");
+      const updatedData = await fetchFileShards(selectedGroupDetails.group.id, selectedFileForShamir.id);
+      setShardsData(updatedData);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to toggle shard contribution";
+      toast.error(msg);
+    }
+  };
+
+  const handleAddManualShare = () => {
+    const raw = pasteShareInput.trim();
+    if (!raw) return;
+    if (manualSharesList.includes(raw)) {
+      toast.error("Share already added");
+      return;
+    }
+    setManualSharesList((prev) => [...prev, raw]);
+    setPasteShareInput("");
+    toast.success("Share token added!");
+  };
+
+  const handleRemoveManualShare = (idx: number) => {
+    setManualSharesList((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleReconstructAndDecrypt = async () => {
+    if (!selectedGroupDetails || !selectedFileForShamir || !shardsData) return;
+    try {
+      setIsDecrypting(true);
+      const res = await reconstructFileKey(selectedGroupDetails.group.id, selectedFileForShamir.id, {
+        shareStrings: manualSharesList,
+      });
+
+      setReconstructedPassword(res.reconstructedKey);
+      toast.success(`Secret key reconstructed using ${res.sharesUsed} shares!`);
+
+      // Zero-knowledge client-side decryption if encrypted
+      if (res.file.isEncrypted && res.file.iv && res.file.salt) {
+        toast("Downloading encrypted ciphertext from S3...", { icon: "📥" });
+        const s3Response = await fetch(res.downloadUrl);
+        if (!s3Response.ok) {
+          throw new Error("Failed to download ciphertext from storage");
+        }
+        const encryptedBytes = await s3Response.arrayBuffer();
+
+        toast("Decrypting file with reconstructed key...", { icon: "🔐" });
+        const decryptedBytes = await decryptFile(
+          encryptedBytes,
+          res.reconstructedKey,
+          res.file.salt,
+          res.file.iv
+        );
+
+        triggerDownload(decryptedBytes, res.file.originalName, res.file.mimeType);
+        toast.success(`"${res.file.originalName}" successfully decrypted and downloaded!`, {
+          duration: 5000,
+        });
+      } else {
+        // Direct download
+        const a = document.createElement("a");
+        a.href = res.downloadUrl;
+        a.download = res.file.originalName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Decryption failed";
+      toast.error(msg);
+    } finally {
+      setIsDecrypting(false);
+    }
+  };
+
+  const handleOpenInitShamir = (file: UserFile) => {
+    setInitFileTarget(file);
+    setInitPassword("");
+    setInitThreshold(selectedGroupDetails?.group.thresholdK || 2);
+    setInitShamirOpened(true);
+  };
+
+  const handleInitShamirSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedGroupDetails || !initFileTarget) return;
+    if (!initPassword.trim()) {
+      toast.error("Please enter the decryption password for this file");
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      await initializeFileShards(selectedGroupDetails.group.id, initFileTarget.id, {
+        password: initPassword.trim(),
+        thresholdK: Number(initThreshold) || 2,
+      });
+      toast.success("Shamir Secret Sharing initialized across all group members!");
+      setInitShamirOpened(false);
+      setInitPassword("");
+      // Refresh group details
+      const details = await fetchGroupDetails(selectedGroupDetails.group.id);
+      setSelectedGroupDetails(details);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to initialize Shamir secret sharing";
+      toast.error(msg);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleUpdateThresholdSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedGroupDetails) return;
+    try {
+      setIsSubmitting(true);
+      await updateGroupThreshold(
+        selectedGroupDetails.group.id,
+        Number(editThresholdK) || 2,
+        Number(editTotalN) || selectedGroupDetails.group.groupMembers.length
+      );
+      toast.success("Group threshold updated!");
+      setGroupThresholdOpened(false);
+      const details = await fetchGroupDetails(selectedGroupDetails.group.id);
+      setSelectedGroupDetails(details);
+      loadData();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to update threshold";
+      toast.error(msg);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -348,14 +555,14 @@ export default function DashboardPage() {
             <Group justify="space-between" align="flex-start">
               <div>
                 <Text fz="xs" c="dimmed" fw={600} tt="uppercase">
-                  Files Shared
+                  Total Files
                 </Text>
                 <Title order={3} mt={4} fz={22}>
                   {stats.totalFiles}
                 </Title>
               </div>
-              <ThemeIcon color="blue" variant="light" radius="md" size={36}>
-                <FileText size={18} />
+              <ThemeIcon color="brand" variant="light" radius="md" size={36}>
+                <HardDrive size={18} />
               </ThemeIcon>
             </Group>
           </Card>
@@ -364,14 +571,14 @@ export default function DashboardPage() {
             <Group justify="space-between" align="flex-start">
               <div>
                 <Text fz="xs" c="dimmed" fw={600} tt="uppercase">
-                  Storage Used
+                  Total Shared
                 </Text>
                 <Title order={3} mt={4} fz={22}>
                   {formatBytes(stats.totalBytes)}
                 </Title>
               </div>
-              <ThemeIcon color="green" variant="light" radius="md" size={36}>
-                <HardDrive size={18} />
+              <ThemeIcon color="brand" variant="light" radius="md" size={36}>
+                <Share2 size={18} />
               </ThemeIcon>
             </Group>
           </Card>
@@ -386,40 +593,41 @@ export default function DashboardPage() {
                   {stats.totalDownloads}
                 </Title>
               </div>
-              <ThemeIcon color="violet" variant="light" radius="md" size={36}>
+              <ThemeIcon color="brand" variant="light" radius="md" size={36}>
                 <Download size={18} />
               </ThemeIcon>
             </Group>
           </Card>
         </SimpleGrid>
 
-        {/* Dashboard Tabs */}
-        <Tabs defaultValue="groups" color="brand" radius="md">
+        {/* Main Content Tabs */}
+        <Tabs defaultValue="groups" color="brand">
           <Tabs.List>
             <Tabs.Tab value="groups" leftSection={<Users size={16} />}>
-              Group Sharing ({groups.length})
+              Group Sharing & Threshold Vaults ({groups.length})
             </Tabs.Tab>
             <Tabs.Tab value="files" leftSection={<HardDrive size={16} />}>
-              My Vault Files ({profileData?.files.length || 0})
+              My Uploaded Files ({profileData?.files.length || 0})
             </Tabs.Tab>
           </Tabs.List>
 
-          {/* TAB 1: GROUP SHARING */}
+          {/* TAB 1: GROUPS */}
           <Tabs.Panel value="groups" pt="lg">
             <Stack gap="md">
-              <Group justify="space-between" align="center" wrap="wrap">
+              <Group justify="space-between" align="center">
                 <div>
                   <Title order={3} fz={18}>
-                    Your Shared Vaults & Groups
+                    Your Group Vaults
                   </Title>
                   <Text fz="xs" c="dimmed">
-                    Create secure groups, share invite codes, and exchange end-to-end encrypted files.
+                    Share files with $k$-of-$n$ Shamir's Secret Sharing threshold protection.
                   </Text>
                 </div>
 
                 <Group gap="xs">
                   <Button
-                    variant="default"
+                    variant="outline"
+                    color="brand"
                     size="sm"
                     radius="md"
                     leftSection={<LogIn size={15} />}
@@ -427,6 +635,7 @@ export default function DashboardPage() {
                   >
                     Join with Code
                   </Button>
+
                   <Button
                     color="brand"
                     size="sm"
@@ -434,7 +643,7 @@ export default function DashboardPage() {
                     leftSection={<Plus size={15} />}
                     onClick={() => setCreateGroupOpened(true)}
                   >
-                    Create Group
+                    Create Group Vault
                   </Button>
                 </Group>
               </Group>
@@ -442,31 +651,20 @@ export default function DashboardPage() {
               {groups.length === 0 ? (
                 <Card withBorder radius="lg" p="xl" ta="center">
                   <Stack align="center" gap="sm" py="md">
-                    <ThemeIcon size={60} radius="xl" color="brand" variant="light">
-                      <Users size={32} />
+                    <ThemeIcon size={56} radius="xl" color="brand" variant="light">
+                      <Users size={28} />
                     </ThemeIcon>
                     <Title order={4} fz={18}>
-                      No Groups Yet
+                      No Groups Joined Yet
                     </Title>
-                    <Text fz="sm" c="dimmed" maw={440}>
-                      Create a group to share encrypted documents with your teammates, or join an existing
-                      vault using an invite code.
+                    <Text fz="sm" c="dimmed" maw={400}>
+                      Create a group vault to share confidential files using Shamir's Secret Sharing where only $k$-of-$n$ members can decrypt.
                     </Text>
-                    <Group gap="sm" mt="xs">
-                      <Button
-                        color="brand"
-                        radius="md"
-                        leftSection={<Plus size={16} />}
-                        onClick={() => setCreateGroupOpened(true)}
-                      >
-                        Create Your First Group
+                    <Group mt="xs">
+                      <Button color="brand" radius="md" onClick={() => setCreateGroupOpened(true)}>
+                        Create Group Vault
                       </Button>
-                      <Button
-                        variant="default"
-                        radius="md"
-                        leftSection={<LogIn size={16} />}
-                        onClick={() => setJoinGroupOpened(true)}
-                      >
+                      <Button variant="light" color="brand" radius="md" onClick={() => setJoinGroupOpened(true)}>
                         Join with Code
                       </Button>
                     </Group>
@@ -479,71 +677,38 @@ export default function DashboardPage() {
                       key={grp.id}
                       withBorder
                       radius="md"
-                      p="lg"
+                      p="md"
                       style={{
                         cursor: "pointer",
                         transition: "transform 0.15s ease, box-shadow 0.15s ease",
                       }}
-                      className="hover:-translate-y-0.5 hover:shadow-md"
                       onClick={() => handleOpenGroupDetails(grp.id)}
                     >
-                      <Stack justify="space-between" h="100%" gap="md">
+                      <Stack justify="space-between" h="100%">
                         <div>
-                          <Group justify="space-between" align="flex-start" wrap="nowrap">
-                            <Group gap="xs" wrap="nowrap">
-                              <ThemeIcon color="brand" variant="light" size={40} radius="md">
-                                <Users size={20} />
+                          <Group justify="space-between" align="flex-start" mb="xs">
+                            <Group gap="xs">
+                              <ThemeIcon size={38} radius="md" color="brand" variant="light">
+                                <Shield size={20} />
                               </ThemeIcon>
                               <div>
-                                <Title order={4} fz={16} fw={600}>
+                                <Text fw={700} fz="md" lineClamp={1}>
                                   {grp.name}
-                                </Title>
-                                <Text fz="xs" c="dimmed" lineClamp={1}>
-                                  {grp.description || "Shared Vault Group"}
                                 </Text>
+                                <Badge size="xs" color={grp.myRole === "owner" ? "brand" : "gray"}>
+                                  {grp.myRole}
+                                </Badge>
                               </div>
                             </Group>
 
-                            <Badge
-                              color={grp.myRole === "owner" ? "brand" : "gray"}
-                              variant="light"
-                              size="sm"
-                            >
-                              {grp.myRole}
+                            <Badge variant="dot" color="orange" size="sm">
+                              {grp.thresholdK}-of-{grp.totalMembersN} SSS
                             </Badge>
                           </Group>
 
-                          {grp.code && (
-                            <Box
-                              mt="sm"
-                              p="xs"
-                              style={{
-                                borderRadius: "var(--mantine-radius-md)",
-                                background: "color-mix(in srgb, var(--mantine-color-body) 80%, var(--mantine-color-default-border))",
-                              }}
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <Group justify="space-between" align="center">
-                                <Text fz="xs" c="dimmed" fw={500}>
-                                  Code: <span className="font-mono font-bold text-slate-800 dark:text-slate-100">{grp.code}</span>
-                                </Text>
-                                <CopyButton value={grp.code}>
-                                  {({ copied, copy }) => (
-                                    <Tooltip label={copied ? "Copied!" : "Copy Invite Code"}>
-                                      <ActionIcon
-                                        variant="subtle"
-                                        color={copied ? "teal" : "gray"}
-                                        size="sm"
-                                        onClick={copy}
-                                      >
-                                        {copied ? <Check size={14} /> : <Copy size={14} />}
-                                      </ActionIcon>
-                                    </Tooltip>
-                                  )}
-                                </CopyButton>
-                              </Group>
-                            </Box>
-                          )}
+                          <Text fz="xs" c="dimmed" lineClamp={2} mb="sm">
+                            {grp.description || "No description provided."}
+                          </Text>
                         </div>
 
                         <div>
@@ -654,7 +819,11 @@ export default function DashboardPage() {
                           </Table.Td>
 
                           <Table.Td>
-                            {f.isEncrypted ? (
+                            {f.shamirK ? (
+                              <Badge color="orange" variant="filled" size="sm" leftSection={<Shield size={10} />}>
+                                {f.shamirK}-of-{f.shamirN || "N"} SSS
+                              </Badge>
+                            ) : f.isEncrypted ? (
                               <Badge color="green" variant="light" size="sm" leftSection={<Shield size={10} />}>
                                 Encrypted
                               </Badge>
@@ -701,7 +870,7 @@ export default function DashboardPage() {
                                 )}
                               </CopyButton>
 
-                              <Tooltip label="Open Download Page">
+                              <Tooltip label="Open Link">
                                 <ActionIcon
                                   component="a"
                                   href={f.shareUrl}
@@ -715,7 +884,7 @@ export default function DashboardPage() {
                                 </ActionIcon>
                               </Tooltip>
 
-                              <Tooltip label="Delete & Revoke File">
+                              <Tooltip label="Delete File">
                                 <ActionIcon
                                   variant="light"
                                   color="red"
@@ -742,7 +911,7 @@ export default function DashboardPage() {
         <Modal
           opened={createGroupOpened}
           onClose={() => setCreateGroupOpened(false)}
-          title="Create a New Secure Group"
+          title="Create New Group Vault"
           radius="md"
         >
           <form onSubmit={handleCreateGroup}>
@@ -768,26 +937,26 @@ export default function DashboardPage() {
               <Group grow>
                 <NumberInput
                   label="Threshold (k)"
-                  description="Key shares needed"
+                  description="Member shares needed to decrypt"
                   value={newGroupThreshold}
                   onChange={setNewGroupThreshold}
-                  min={1}
-                  max={10}
+                  min={2}
+                  max={20}
                   radius="md"
                 />
                 <NumberInput
-                  label="Total Members (n)"
-                  description="Initial capacity"
+                  label="Initial Members (n)"
+                  description="Initial member capacity"
                   value={newGroupTotal}
                   onChange={setNewGroupTotal}
-                  min={1}
-                  max={20}
+                  min={2}
+                  max={50}
                   radius="md"
                 />
               </Group>
 
               <Button type="submit" color="brand" radius="md" loading={isSubmitting} mt="xs">
-                Create Group & Generate Code
+                Create Group Vault
               </Button>
             </Stack>
           </form>
@@ -842,14 +1011,14 @@ export default function DashboardPage() {
           ) : selectedGroupDetails ? (
             <Stack gap="md">
               {/* Group Overview Banner */}
-              <Card withBorder radius="md" p="sm" bg="var(--mantine-color-brand-light)">
-                <Group justify="space-between" align="center">
+              <Card withBorder radius="md" p="sm" bg="rgba(239, 100, 48, 0.06)">
+                <Group justify="space-between" align="center" wrap="wrap" gap="sm">
                   <div>
                     <Text fz="xs" c="dimmed" tt="uppercase" fw={600}>
                       Group Invite Code
                     </Text>
                     <Group gap="xs">
-                      <Text fz="lg" fw={700} className="font-mono">
+                      <Text fz="lg" fw={700} className="font-mono" style={{ color: "#EF6430" }}>
                         {selectedGroupDetails.group.code}
                       </Text>
                       <CopyButton value={selectedGroupDetails.group.code || ""}>
@@ -865,7 +1034,25 @@ export default function DashboardPage() {
                   </div>
 
                   <Group gap="xs">
-                    <Badge color="brand" variant="filled">
+                    <Tooltip label="Shamir's Secret Sharing threshold">
+                      <Badge color="orange" variant="filled" size="md" leftSection={<Shield size={12} />}>
+                        Threshold: {selectedGroupDetails.group.thresholdK} of {selectedGroupDetails.group.totalMembersN}
+                      </Badge>
+                    </Tooltip>
+
+                    {selectedGroupDetails.myRole === "owner" && (
+                      <ActionIcon
+                        variant="light"
+                        color="orange"
+                        size="sm"
+                        title="Edit threshold settings"
+                        onClick={() => setGroupThresholdOpened(true)}
+                      >
+                        <Sliders size={14} />
+                      </ActionIcon>
+                    )}
+
+                    <Badge color="brand" variant="light">
                       Role: {selectedGroupDetails.myRole}
                     </Badge>
                     <Button
@@ -874,7 +1061,7 @@ export default function DashboardPage() {
                       size="xs"
                       onClick={() => handleLeaveGroup(selectedGroupDetails.group.id)}
                     >
-                      {selectedGroupDetails.myRole === "owner" ? "Delete Group" : "Leave Group"}
+                      {selectedGroupDetails.myRole === "owner" ? "Delete Group" : "Leave"}
                     </Button>
                   </Group>
                 </Group>
@@ -929,7 +1116,7 @@ export default function DashboardPage() {
                 {/* Quick add file to this group */}
                 <Group gap="xs" mb="sm">
                   <TextInput
-                    placeholder="Enter file token to attach (from My Vault)"
+                    placeholder="Attach file by token (from My Uploads)"
                     value={shareFileToken}
                     onChange={(e) => setShareFileToken(e.target.value)}
                     size="xs"
@@ -954,22 +1141,58 @@ export default function DashboardPage() {
                   <Stack gap="xs">
                     {selectedGroupDetails.group.files.map((file) => (
                       <Card key={file.id} withBorder radius="sm" p="xs">
-                        <Group justify="space-between" align="center">
-                          <Group gap="xs">
-                            <ThemeIcon size={30} radius="md" color="brand" variant="light">
+                        <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                          <Group gap="xs" style={{ flex: 1, minWidth: 200 }}>
+                            <ThemeIcon size={32} radius="md" color="brand" variant="light">
                               <FileText size={16} />
                             </ThemeIcon>
                             <div>
-                              <Text fz="xs" fw={600}>
+                              <Text fz="xs" fw={600} lineClamp={1}>
                                 {file.originalName}
                               </Text>
-                              <Text fz={10} c="dimmed">
-                                {formatBytes(file.sizeBytes)} • Uploaded by {file.user?.name || "Member"}
-                              </Text>
+                              <Group gap={6}>
+                                <Text fz={10} c="dimmed">
+                                  {formatBytes(file.sizeBytes)} • by {file.user?.name || "Member"}
+                                </Text>
+                                {file.shamirK ? (
+                                  <Badge color="orange" size="xs" variant="filled">
+                                    🔒 {file.shamirK}-of-{file.shamirN || selectedGroupDetails.group.groupMembers.length} SSS
+                                  </Badge>
+                                ) : (
+                                  <Badge color="gray" size="xs" variant="light">
+                                    Standard Encrypted
+                                  </Badge>
+                                )}
+                              </Group>
                             </div>
                           </Group>
 
                           <Group gap="xs">
+                            {/* Shamir Decrypt Button */}
+                            <Button
+                              size="xs"
+                              color="orange"
+                              variant="filled"
+                              style={{ backgroundColor: "#EF6430" }}
+                              leftSection={<Unlock size={13} />}
+                              onClick={() => handleOpenShamirModal(file)}
+                            >
+                              Shamir Decrypt
+                            </Button>
+
+                            {/* If Shamir not configured yet, allow setting it up */}
+                            {!file.shamirK && (
+                              <Button
+                                size="xs"
+                                variant="light"
+                                color="orange"
+                                leftSection={<Layers size={13} />}
+                                onClick={() => handleOpenInitShamir(file)}
+                              >
+                                Setup SSS
+                              </Button>
+                            )}
+
                             <CopyButton value={`${window.location.origin}/file/${file.token}`}>
                               {({ copied, copy }) => (
                                 <Tooltip label={copied ? "Copied!" : "Copy Link"}>
@@ -1004,6 +1227,317 @@ export default function DashboardPage() {
               </div>
             </Stack>
           ) : null}
+        </Modal>
+
+        {/* MODAL: SHAMIR DECRYPTION & SHARDS */}
+        <Modal
+          opened={shamirModalOpened}
+          onClose={() => {
+            setShamirModalOpened(false);
+            setSelectedFileForShamir(null);
+            setShardsData(null);
+          }}
+          title={
+            <Group gap="xs">
+              <ThemeIcon color="orange" variant="light" radius="md">
+                <Shield size={18} />
+              </ThemeIcon>
+              <div>
+                <Text fw={700} fz="sm">Shamir's Secret Sharing Decryption</Text>
+                <Text fz="xs" c="dimmed">{selectedFileForShamir?.originalName}</Text>
+              </div>
+            </Group>
+          }
+          size="lg"
+          radius="md"
+        >
+          {loadingShards ? (
+            <Stack align="center" py="xl">
+              <RefreshCw size={24} className="animate-spin text-orange-500" />
+              <Text fz="xs" c="dimmed">Loading cryptographic shards...</Text>
+            </Stack>
+          ) : shardsData ? (
+            <Stack gap="md">
+              {/* Threshold status banner */}
+              <Card withBorder radius="md" p="sm" bg="rgba(239, 100, 48, 0.06)">
+                <Group justify="space-between" align="center" mb={6}>
+                  <Text fz="xs" fw={700} tt="uppercase" c="dimmed">
+                    Reconstruction Threshold
+                  </Text>
+                  <Badge color={shardsData.availableSharesCount + manualSharesList.length >= shardsData.thresholdK ? "green" : "orange"} size="md">
+                    {shardsData.availableSharesCount + manualSharesList.length} of {shardsData.thresholdK} Shares Ready
+                  </Badge>
+                </Group>
+                <Progress
+                  value={Math.min(100, ((shardsData.availableSharesCount + manualSharesList.length) / shardsData.thresholdK) * 100)}
+                  color="#EF6430"
+                  size="sm"
+                  radius="xl"
+                  animated={shardsData.availableSharesCount + manualSharesList.length < shardsData.thresholdK}
+                />
+                <Text fz="xs" c="dimmed" mt={6}>
+                  {shardsData.availableSharesCount + manualSharesList.length >= shardsData.thresholdK ? (
+                    <strong style={{ color: "#2b8a3e" }}>✓ Threshold reached! Any authorized member can decrypt this file now.</strong>
+                  ) : (
+                    <span>
+                      Need at least <strong>{shardsData.thresholdK - (shardsData.availableSharesCount + manualSharesList.length)}</strong> more member share(s) to decrypt.
+                    </span>
+                  )}
+                </Text>
+              </Card>
+
+              {/* YOUR PERSONAL SHARD */}
+              <Card withBorder radius="md" p="sm">
+                <Group justify="space-between" align="center" mb="xs">
+                  <Group gap="xs">
+                    <Key size={16} color="#EF6430" />
+                    <Text fz="sm" fw={600}>Your Member Shard</Text>
+                  </Group>
+                  {shardsData.myShard ? (
+                    <Badge color={shardsData.myShard.isContributed ? "teal" : "gray"} variant="light" size="xs">
+                      {shardsData.myShard.isContributed ? "Contributed to Pool" : "Held Privately"}
+                    </Badge>
+                  ) : (
+                    <Badge color="red" size="xs">No Shard Assigned</Badge>
+                  )}
+                </Group>
+
+                {shardsData.myShard ? (
+                  <Stack gap="xs">
+                    <Group justify="space-between" align="center">
+                      <Text fz="xs" c="dimmed">
+                        Share Index: <strong>x = {shardsData.myShard.shareX}</strong>
+                      </Text>
+                      <Group gap={6}>
+                        <ActionIcon
+                          size="xs"
+                          variant="subtle"
+                          color="gray"
+                          onClick={() => setShowMyShardKey(!showMyShardKey)}
+                          title={showMyShardKey ? "Hide key" : "Show key"}
+                        >
+                          {showMyShardKey ? <EyeOff size={14} /> : <Eye size={14} />}
+                        </ActionIcon>
+                        <CopyButton value={shardsData.myShard.formatted}>
+                          {({ copied, copy }) => (
+                            <Button size="compact-xs" variant="light" color={copied ? "teal" : "brand"} onClick={copy} leftSection={<Copy size={11} />}>
+                              {copied ? "Copied" : "Copy Token"}
+                            </Button>
+                          )}
+                        </CopyButton>
+                      </Group>
+                    </Group>
+
+                    {showMyShardKey && (
+                      <Paper p="xs" bg="var(--mantine-color-default-border)" radius="sm">
+                        <Text fz={10} className="font-mono" style={{ wordBreak: "break-all" }}>
+                          {shardsData.myShard.formatted}
+                        </Text>
+                      </Paper>
+                    )}
+
+                    <Group justify="space-between" mt={4}>
+                      <Text fz="xs" c="dimmed">
+                        Contribute your shard to the group pool so other members can decrypt without manual texting:
+                      </Text>
+                      <Button
+                        size="xs"
+                        variant={shardsData.myShard.isContributed ? "light" : "filled"}
+                        color={shardsData.myShard.isContributed ? "gray" : "orange"}
+                        onClick={handleToggleContribute}
+                      >
+                        {shardsData.myShard.isContributed ? "Withdraw from Pool" : "Contribute to Pool"}
+                      </Button>
+                    </Group>
+                  </Stack>
+                ) : (
+                  <Text fz="xs" c="dimmed">
+                    You were not in the group when this file was protected, or no shard was generated for your account.
+                  </Text>
+                )}
+              </Card>
+
+              {/* GROUP SHARD POOL STATUS */}
+              <Card withBorder radius="md" p="sm">
+                <Text fz="sm" fw={600} mb="xs">
+                  Group Member Shares ({shardsData.shards.length})
+                </Text>
+                <Stack gap={6}>
+                  {shardsData.shards.map((s) => (
+                    <Group key={s.id} justify="space-between" align="center" wrap="nowrap">
+                      <Group gap="xs">
+                        <UserCheck size={14} color="#EF6430" />
+                        <div>
+                          <Text fz="xs" fw={500}>
+                            {s.userName} {s.userId === user?.id && <span style={{ color: "#EF6430" }}>(You)</span>}
+                          </Text>
+                          <Text fz={10} c="dimmed">Share x={s.shareX}</Text>
+                        </div>
+                      </Group>
+                      <Badge
+                        size="xs"
+                        variant={s.isContributed ? "filled" : "outline"}
+                        color={s.isContributed ? "teal" : "gray"}
+                      >
+                        {s.isContributed ? "✓ In Pool" : "Private"}
+                      </Badge>
+                    </Group>
+                  ))}
+                </Stack>
+              </Card>
+
+              {/* MANUAL SHARE INPUT */}
+              <Card withBorder radius="md" p="sm">
+                <Text fz="sm" fw={600} mb={4}>
+                  Paste Colleague's Shard Token (Offline / Direct Share)
+                </Text>
+                <Text fz="xs" c="dimmed" mb="xs">
+                  If another member gave you their share token directly (e.g. <code>VH-SSS:...</code>), paste it here:
+                </Text>
+                <Group gap="xs">
+                  <TextInput
+                    size="xs"
+                    placeholder="VH-SSS:xxxx:2:abcdef..."
+                    value={pasteShareInput}
+                    onChange={(e) => setPasteShareInput(e.target.value)}
+                    style={{ flex: 1 }}
+                  />
+                  <Button size="xs" color="orange" variant="light" onClick={handleAddManualShare}>
+                    Add Share
+                  </Button>
+                </Group>
+
+                {manualSharesList.length > 0 && (
+                  <Stack gap={4} mt="xs">
+                    {manualSharesList.map((str, idx) => (
+                      <Group key={idx} justify="space-between" p={4} bg="rgba(0,0,0,0.03)" style={{ borderRadius: 4 }}>
+                        <Text fz={10} className="font-mono" lineClamp={1} style={{ flex: 1 }}>
+                          {str}
+                        </Text>
+                        <ActionIcon size="xs" color="red" variant="subtle" onClick={() => handleRemoveManualShare(idx)}>
+                          <Trash2 size={12} />
+                        </ActionIcon>
+                      </Group>
+                    ))}
+                  </Stack>
+                )}
+              </Card>
+
+              {/* RECONSTRUCTION & DECRYPTION ACTION */}
+              {reconstructedPassword && (
+                <Card withBorder radius="md" p="xs" bg="rgba(43, 138, 62, 0.08)">
+                  <Group justify="space-between" align="center">
+                    <Text fz="xs" fw={600} c="green">
+                      ✓ Key Reconstructed: <code className="font-mono">{reconstructedPassword}</code>
+                    </Text>
+                    <CopyButton value={reconstructedPassword}>
+                      {({ copied, copy }) => (
+                        <Button size="compact-xs" color="teal" variant="light" onClick={copy}>
+                          {copied ? "Copied" : "Copy Password"}
+                        </Button>
+                      )}
+                    </CopyButton>
+                  </Group>
+                </Card>
+              )}
+
+              <Button
+                fullWidth
+                size="md"
+                color="orange"
+                style={{ backgroundColor: "#EF6430" }}
+                leftSection={<Unlock size={18} />}
+                disabled={shardsData.availableSharesCount + manualSharesList.length < shardsData.thresholdK || isDecrypting}
+                loading={isDecrypting}
+                onClick={handleReconstructAndDecrypt}
+              >
+                Reconstruct Key & Decrypt File ({shardsData.availableSharesCount + manualSharesList.length}/{shardsData.thresholdK} Shares)
+              </Button>
+            </Stack>
+          ) : (
+            <Text fz="sm" c="dimmed">No shard data available.</Text>
+          )}
+        </Modal>
+
+        {/* MODAL: INITIALIZE SHAMIR PROTECTION ON FILE */}
+        <Modal
+          opened={initShamirOpened}
+          onClose={() => setInitShamirOpened(false)}
+          title="Configure Shamir's Secret Sharing (k-of-n)"
+          radius="md"
+        >
+          <form onSubmit={handleInitShamirSubmit}>
+            <Stack gap="sm">
+              <Text fz="xs" c="dimmed">
+                Splits the decryption password into cryptographic shares across all <strong>{selectedGroupDetails?.group.groupMembers.length}</strong> group members. Only when <strong>k</strong> members pool their shares can the file be unlocked.
+              </Text>
+
+              <PasswordInput
+                required
+                label="File Encryption Password"
+                placeholder="Enter password used to encrypt this file"
+                value={initPassword}
+                onChange={(e) => setInitPassword(e.target.value)}
+                radius="md"
+              />
+
+              <NumberInput
+                required
+                label="Threshold (k)"
+                description="Minimum shares required to reconstruct and decrypt"
+                value={initThreshold}
+                onChange={setInitThreshold}
+                min={2}
+                max={selectedGroupDetails?.group.groupMembers.length || 2}
+                radius="md"
+              />
+
+              <Button type="submit" color="orange" style={{ backgroundColor: "#EF6430" }} radius="md" loading={isSubmitting} mt="xs">
+                Split Secret & Assign Shards
+              </Button>
+            </Stack>
+          </form>
+        </Modal>
+
+        {/* MODAL: EDIT GROUP THRESHOLD */}
+        <Modal
+          opened={groupThresholdOpened}
+          onClose={() => setGroupThresholdOpened(false)}
+          title="Update Group SSS Threshold"
+          radius="md"
+        >
+          <form onSubmit={handleUpdateThresholdSubmit}>
+            <Stack gap="sm">
+              <Text fz="xs" c="dimmed">
+                Adjust default $k$-of-$n$ threshold settings for this vault.
+              </Text>
+
+              <Group grow>
+                <NumberInput
+                  required
+                  label="Threshold (k)"
+                  value={editThresholdK}
+                  onChange={setEditThresholdK}
+                  min={2}
+                  max={selectedGroupDetails?.group.groupMembers.length || 2}
+                  radius="md"
+                />
+                <NumberInput
+                  required
+                  label="Total Members (n)"
+                  value={editTotalN}
+                  onChange={setEditTotalN}
+                  min={2}
+                  max={50}
+                  radius="md"
+                />
+              </Group>
+
+              <Button type="submit" color="brand" radius="md" loading={isSubmitting} mt="xs">
+                Save Threshold Settings
+              </Button>
+            </Stack>
+          </form>
         </Modal>
       </Stack>
     </Container>

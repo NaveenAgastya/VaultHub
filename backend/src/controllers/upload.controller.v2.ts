@@ -366,7 +366,8 @@ const multipartLogError = (message: string, details?: Record<string, unknown>): 
 const MAX_FILE_SIZE_BYTES = 500 * 1024 * 1024;
 const PART_SIZE_BYTES = 16 * 1024 * 1024;
 const DEFAULT_EXPIRY_SECONDS = 24 * 60 * 60;
-const MAX_EXPIRY_SECONDS = 7 * 24 * 60 * 60;
+const MIN_EXPIRY_SECONDS = 5;
+const MAX_EXPIRY_SECONDS = 30 * 24 * 60 * 60; // Up to 30 days
 
 const ALLOWED_MIMES = [
   "image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/svg+xml",
@@ -409,6 +410,9 @@ type StartMultipartBody = {
   salt?: string | null;
   expirySeconds?: number;
   maxDownloads?: number | null;
+  groupId?: string | null;
+  shamirK?: number | null;
+  shamirN?: number | null;
 };
 
 type SessionBody = {
@@ -465,16 +469,16 @@ function validateStartBody(body: unknown): string | null {
 
   if (
     data.expirySeconds !== undefined &&
-    (!Number.isInteger(data.expirySeconds) || data.expirySeconds < 60 || data.expirySeconds > MAX_EXPIRY_SECONDS)
+    (!Number.isInteger(data.expirySeconds) || data.expirySeconds < MIN_EXPIRY_SECONDS || data.expirySeconds > MAX_EXPIRY_SECONDS)
   ) {
-    return "Invalid expiry period";
+    return `Invalid expiry period (must be between ${MIN_EXPIRY_SECONDS}s and ${MAX_EXPIRY_SECONDS / 86400} days)`;
   }
 
   if (
     data.maxDownloads !== undefined && data.maxDownloads !== null &&
-    (!Number.isInteger(data.maxDownloads) || data.maxDownloads < 1 || data.maxDownloads > 100)
+    (!Number.isInteger(data.maxDownloads) || data.maxDownloads < 1 || data.maxDownloads > 100000)
   ) {
-    return "Invalid maximum download count";
+    return "Invalid maximum download count (must be between 1 and 100,000)";
   }
 
   return null;
@@ -521,6 +525,8 @@ export async function startMultipartV2(req: Request, res: Response) {
         uploadId: createdUploadId,
         uploaderId: (req as any).user?.id || null,
         groupId: (req.body as any).groupId || null,
+        shamirK: body.shamirK ? Number(body.shamirK) : null,
+        shamirN: body.shamirN ? Number(body.shamirN) : null,
       },
     });
 

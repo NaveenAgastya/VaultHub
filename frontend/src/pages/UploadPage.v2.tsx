@@ -19,7 +19,7 @@ import { CookieBanner } from "../components/CookieBanner";
 import { validatePassword } from "../lib/password";
 import { uploadFileV2, type UploadEngineEventV2, type UploadEngineProgressV2 } from "../lib/uploadEngine.v2";
 
-const EXPIRY_SECONDS_V2 = 24 * 60 * 60;
+const DEFAULT_EXPIRY_SECONDS_V2 = 24 * 60 * 60;
 const MAX_DOWNLOADS_V2 = 10;
 const MAX_FILE_SIZE_V2 = 500 * 1024 * 1024;
 
@@ -30,6 +30,7 @@ type RestoredShareV2 = {
   fileName: string;
   isEncrypted: boolean;
   maxDownloads: number;
+  expirySeconds: number;
   createdAt: number;
   password: string;
 };
@@ -44,7 +45,8 @@ function readRestoredShareV2(): RestoredShareV2 | null {
     if (!raw) return null;
     const saved = JSON.parse(raw) as Partial<RestoredShareV2>;
     if (typeof saved.shareUrl !== "string" || typeof saved.fileName !== "string" || typeof saved.createdAt !== "number") return null;
-    if (Date.now() - saved.createdAt > EXPIRY_SECONDS_V2 * 1000) {
+    const expirySec = typeof saved.expirySeconds === "number" ? saved.expirySeconds : DEFAULT_EXPIRY_SECONDS_V2;
+    if (Date.now() - saved.createdAt > expirySec * 1000) {
       window.sessionStorage.removeItem(RESTORED_SHARE_KEY_V2);
       return null;
     }
@@ -53,6 +55,7 @@ function readRestoredShareV2(): RestoredShareV2 | null {
       fileName: saved.fileName,
       isEncrypted: saved.isEncrypted === true,
       maxDownloads: typeof saved.maxDownloads === "number" ? saved.maxDownloads : MAX_DOWNLOADS_V2,
+      expirySeconds: expirySec,
       createdAt: saved.createdAt,
       password: typeof saved.password === "string" ? saved.password : "",
     };
@@ -68,13 +71,18 @@ function formatBytesV2(bytes: number): string {
   return `${bytes} B`;
 }
 
-function formatRemainingV2(createdAt: number | null, now: number): string {
+function formatRemainingV2(createdAt: number | null, now: number, expirySeconds: number = DEFAULT_EXPIRY_SECONDS_V2): string {
   if (!createdAt) return "24h 0m 0s";
-  const remaining = Math.max(0, createdAt + EXPIRY_SECONDS_V2 * 1000 - now);
-  const hours = Math.floor(remaining / 3_600_000);
+  const remaining = Math.max(0, createdAt + expirySeconds * 1000 - now);
+  if (remaining <= 0) return "Expired";
+  const days = Math.floor(remaining / 86_400_000);
+  const hours = Math.floor((remaining % 86_400_000) / 3_600_000);
   const minutes = Math.floor((remaining % 3_600_000) / 60_000);
   const seconds = Math.floor((remaining % 60_000) / 1_000);
-  return `${hours}h ${minutes}m ${seconds}s`;
+  if (days > 0) return `${days}d ${hours}h ${minutes}m ${seconds}s`;
+  if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`;
+  if (minutes > 0) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
 }
 
 // ============================================================================
@@ -93,6 +101,7 @@ type LiveSessionV2 = {
   isEncrypted: boolean;
   password: string;
   maxDownloads: number;
+  expirySeconds: number;
   acceptedTerms: boolean;
   isWorking: boolean;
   isPaused: boolean;
@@ -112,6 +121,7 @@ const liveSession: LiveSessionV2 = {
   isEncrypted: true,
   password: "",
   maxDownloads: MAX_DOWNLOADS_V2,
+  expirySeconds: DEFAULT_EXPIRY_SECONDS_V2,
   acceptedTerms: false,
   isWorking: false,
   isPaused: false,
@@ -134,6 +144,7 @@ if (liveSession.step === "drop" && !liveSession.file) {
     liveSession.isEncrypted = restored.isEncrypted;
     liveSession.password = restored.password;
     liveSession.maxDownloads = restored.maxDownloads;
+    liveSession.expirySeconds = restored.expirySeconds;
     liveSession.createdAt = restored.createdAt;
   }
 }
@@ -149,6 +160,7 @@ export default function UploadPageV2() {
   const [isEncrypted, setIsEncrypted] = useState(liveSession.isEncrypted);
   const [password, setPassword] = useState(liveSession.password);
   const [maxDownloads, setMaxDownloads] = useState(liveSession.maxDownloads);
+  const [expirySeconds, setExpirySeconds] = useState(liveSession.expirySeconds);
   const [acceptedTerms, setAcceptedTerms] = useState(liveSession.acceptedTerms);
   const [isWorking, setIsWorking] = useState(liveSession.isWorking);
   const [isPaused, setIsPaused] = useState(liveSession.isPaused);
@@ -228,6 +240,7 @@ export default function UploadPageV2() {
     liveSession.failed = null;
     liveSession.isWorking = false;
     liveSession.isPaused = false;
+    liveSession.expirySeconds = DEFAULT_EXPIRY_SECONDS_V2;
 
     setFailed(null);
     setEvents([]);
@@ -242,6 +255,7 @@ export default function UploadPageV2() {
     setProgress(null);
     setIsWorking(false);
     setIsPaused(false);
+    setExpirySeconds(DEFAULT_EXPIRY_SECONDS_V2);
   }, []);
 
   const handleUploadV2 = async (): Promise<void> => {
@@ -292,7 +306,7 @@ if (import.meta.env.DEV) {
         signal: controller.signal,
         password: isEncrypted ? password : undefined,
         maxDownloads,
-        expirySeconds: EXPIRY_SECONDS_V2,
+        expirySeconds,
         // Wrapped callbacks: keep updating the module store even if the
         // component is unmounted (user navigated away).
         onProgress: (p) => {
@@ -311,6 +325,7 @@ if (import.meta.env.DEV) {
         fileName: file.name,
         isEncrypted,
         maxDownloads,
+        expirySeconds,
         createdAt: completedAt,
         password: isEncrypted ? password : "",
       };
@@ -320,6 +335,7 @@ if (import.meta.env.DEV) {
       liveSession.shareUrl = newShareUrl;
       liveSession.restoredFileName = file.name;
       liveSession.createdAt = completedAt;
+      liveSession.expirySeconds = expirySeconds;
       liveSession.step = "link";
       liveSession.isWorking = false;
       liveSession.isPaused = false;
@@ -428,6 +444,8 @@ if (import.meta.env.DEV) {
             fileSizeLabel={formatBytesV2(file.size)}
             maxDownloads={maxDownloads}
             onMaxDownloadsChange={(n) => { liveSession.maxDownloads = n; setMaxDownloads(n); }}
+            expirySeconds={expirySeconds}
+            onExpirySecondsChange={(s) => { liveSession.expirySeconds = s; setExpirySeconds(s); }}
             isEncrypted={isEncrypted}
             onIsEncryptedChange={(v) => { liveSession.isEncrypted = v; setIsEncrypted(v); }}
             password={password}
@@ -468,7 +486,7 @@ if (import.meta.env.DEV) {
             password={password}
             fileName={file?.name ?? restoredFileName ?? undefined}
             maxDownloads={maxDownloads}
-            timeLeft={formatRemainingV2(createdAt, now)}
+            timeLeft={formatRemainingV2(createdAt, now, expirySeconds)}
             onCopy={copyLinkV2}
             onCopyPassword={async () => {
               await navigator.clipboard.writeText(password);
