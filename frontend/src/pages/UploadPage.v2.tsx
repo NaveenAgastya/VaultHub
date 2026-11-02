@@ -1,11 +1,13 @@
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 
 
 
 
 import { useCallback, useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { Box, Card, Container, Group, Paper, SimpleGrid, Stack, Switch, Text, Title } from "@mantine/core";
-import { Clock, Download, HardDrive } from "lucide-react";
+import { Box, Button, Card, Container, Group, Paper, SimpleGrid, Stack, Switch, Text, Title } from "@mantine/core";
+import { Clock, Download, HardDrive, Users } from "lucide-react";
 
 import { FileDropzone } from "../components/FileDropzone";
 import { UploadOptions } from "../components/upload/UploadOptions";
@@ -137,6 +139,8 @@ if (liveSession.step === "drop" && !liveSession.file) {
 }
 
 export default function UploadPageV2() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
   // Hydrate every piece of state FROM the live store on mount,
   // so coming back from another page looks exactly like never leaving.
   const [step, setStep] = useState<StepV2>(liveSession.step);
@@ -406,6 +410,11 @@ if (import.meta.env.DEV) {
                 {/* <Group gap={8}><Download size={15} style={{ color: "var(--mantine-color-blue-6)", flexShrink: 0 }} /><Text fz="xs" c="dimmed">Link expires after up to {MAX_DOWNLOADS_V2} downloads.</Text></Group> */}
                                 <Group gap={8}><Download size={15} style={{ color: "var(--mantine-color-blue-6)", flexShrink: 0 }} /><Text fz="xs" c="dimmed">Set custom download limits for your link.</Text></Group>
               </Stack>
+              <Box mt="xs">
+                <Button variant="light" color="brand" size="sm" radius="md" leftSection={<Users size={16} />} onClick={() => navigate(user ? "/dashboard" : "/auth")} fullWidth>
+                  {user ? "Go to Group Sharing & Vaults →" : "Group Sharing — Login / Register →"}
+                </Button>
+              </Box>
             </Stack>
           </SimpleGrid>
           <Box mt="lg"><InfoBanner>Files are locked in your browser before upload. Only people with the link, and the password if you set one, can read them.</InfoBanner></Box>

@@ -519,6 +519,8 @@ export async function startMultipartV2(req: Request, res: Response) {
         maxDownloads: body.maxDownloads ?? 10,
         status: "UPLOADING",
         uploadId: createdUploadId,
+        uploaderId: (req as any).user?.id || null,
+        groupId: (req.body as any).groupId || null,
       },
     });
 

@@ -20,7 +20,7 @@ async function postJsonV2<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(`${API_BASE_V2}${path}`, {
     method: "POST",
     credentials: "include",
-    headers: { "Content-Type": "application/json" },
+    headers: (() => { const h: Record<string, string> = { "Content-Type": "application/json" }; const t = typeof window !== "undefined" ? localStorage.getItem("vh_auth_token") : null; if (t) h["Authorization"] = "Bearer " + t; return h; })(),
     body: JSON.stringify(body),
   });
   let result: T & ApiErrorBodyV2 & { success?: boolean };

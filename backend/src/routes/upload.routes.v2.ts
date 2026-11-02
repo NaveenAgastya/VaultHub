@@ -1,3 +1,4 @@
+import { optionalAuth } from "../middleware/auth";
 // import { Router } from "express";
 // import rateLimit from "express-rate-limit";
 // import { enforceUploadQuota } from "../middleware/uploadQuota";

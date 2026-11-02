@@ -7,6 +7,47 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  name         String?
+  passwordHash String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @default(now()) @updatedAt
+  files        File[]
+  groupMembers GroupMember[]
+  fileShards   FileShard[]
+  activityLogs ActivityLog[]
+  ownedGroups  Group[]       @relation("GroupOwner")
+}
+
+model Group {
+  id            String        @id @default(uuid())
+  name          String
+  code          String?       @unique
+  description   String?
+  thresholdK    Int           @default(2)
+  totalMembersN Int           @default(3)
+  ownerId       String?
+  owner         User?         @relation("GroupOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @default(now()) @updatedAt
+  files         File[]
+  groupMembers  GroupMember[]
+}
+
+model GroupMember {
+  id       String   @id @default(uuid())
+  groupId  String
+  userId   String
+  role     String   @default("member")
+  joinedAt DateTime @default(now())
+  group    Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+}
+
 model File {
   id            String        @id @default(uuid())
   uploadId      String?
@@ -26,21 +67,47 @@ model File {
   isDeleted     Boolean       @default(false)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
+  groupId       String?
+  uploaderId    String?
+  wrappedDek    String?
+  group         Group?        @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  user          User?         @relation(fields: [uploaderId], references: [id], onDelete: SetNull)
+  fileShards    FileShard[]
   activityLogs  ActivityLog[]
 
   @@index([token])
   @@index([expiresAt])
+  @@index([groupId])
+}
+
+model FileShard {
+  id     String @id @default(uuid())
+  fileId String
+  userId String
+  shareX Int
+  shareY String
+  file   File   @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([fileId, userId])
 }
 
 model ActivityLog {
   id            String   @id @default(uuid())
   fileId        String
+  userId        String?
   downloadedAt  DateTime @default(now())
   ipAddress     String?
   userAgent     String?
+  action        String   @default("DOWNLOAD")
   success       Boolean
   failureReason String?
+  currentHash   String?
+  prevHash      String?
   file          File     @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  user          User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([fileId])
 }
 
 enum UploadStatus {

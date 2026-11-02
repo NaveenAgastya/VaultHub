@@ -1,3 +1,10 @@
+function getAuthHeader(): Record<string, string> {
+  if (typeof window !== "undefined") {
+    const token = localStorage.getItem("vh_auth_token");
+    if (token) return { Authorization: "Bearer " + token };
+  }
+  return {};
+}
 
 //-------------------------------------------------------------------------------
 //frontend/src/lib/api.ts//
@@ -56,7 +63,7 @@ export async function requestUploadUrl(metadata: {
   
   const response = await fetch(`${API_BASE}/api/upload`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeader() },
     body: JSON.stringify(metadata),
     credentials: "include",
   });
@@ -148,7 +155,7 @@ export interface ApiResponse<T = unknown> {
   
 //   const response = await fetch(`${API_BASE}/api/download/${token}`, {
 //     method: "POST",
-//     headers: { "Content-Type": "application/json" },
+//     headers: { "Content-Type": "application/json", ...getAuthHeader() },
 //     body: JSON.stringify({ password }),
 //     credentials: "include",
 //   });
@@ -180,7 +187,7 @@ export async function requestDownloadUrl(
 ): Promise<DownloadResponse> {
   const response = await fetch(`${API_BASE}/api/download/${token}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeader() },
     credentials: "include",
     body: JSON.stringify({
       password,
@@ -254,10 +261,10 @@ export function uploadFileToS3WithProgress(
     xhr.onerror = () => { clear(); reject(new ApiError("Network error", "NETWORK_ERROR")); };
     xhr.onabort = () => { clear(); reject(new ApiError("Upload cancelled", "CANCELLED")); };
     
-    if (opts.signal) {
-      if (opts.signal.aborted) { clear(); reject(new ApiError("Upload cancelled", "CANCELLED")); return; }
-      opts.signal.addEventListener("abort", () => xhr.abort());
-    }
+    // if (opts.signal) {
+    //   if (opts.signal.aborted) { clear(); reject(new ApiError("Upload cancelled", "CANCELLED")); return; }
+    //   opts.signal.addEventListener("abort", () => xhr.abort());
+    // }
     
     xhr.send(file);
   });
@@ -281,7 +288,7 @@ export async function startMultipartUpload(metadata: {
   
   const response = await fetch(`${API_BASE}/api/upload/multipart/start`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeader() },
     body: JSON.stringify(metadata),
     credentials: "include",
   });
@@ -312,7 +319,7 @@ export async function getPartUploadUrl(
   
   const response = await fetch(`${API_BASE}/api/upload/multipart/part`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeader() },
     body: JSON.stringify({ token, uploadId, partNumber }),
     credentials: "include",
   });
@@ -342,7 +349,7 @@ export async function completeMultipartUpload(
   
   const response = await fetch(`${API_BASE}/api/upload/multipart/complete`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeader() },
     body: JSON.stringify({ token, uploadId, parts }),
     credentials: "include",
   });
@@ -523,7 +530,7 @@ export async function abortMultipartUpload(token: string, uploadId: string) {
   
   const response = await fetch(`${API_BASE}/api/upload/multipart/abort`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeader() },
     body: JSON.stringify({ token, uploadId }),
     credentials: "include",
   });

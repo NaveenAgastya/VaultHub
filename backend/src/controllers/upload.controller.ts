@@ -269,6 +269,8 @@ export async function createUpload(req:Request ,res:Response){
                 salt:salt || null ,
                 expiresAt,
                 maxDownloads: Number(maxDownloads) || 10,
+                uploaderId: (req as any).user?.id || null,
+                groupId: (req.body as any).groupId || null,
             },
         });
 
@@ -397,6 +399,8 @@ export async function createUpload(req:Request ,res:Response){
                 maxDownloads: Number(maxDownloads) || 10,
                 status:"UPLOADING",
                 uploadId,
+                uploaderId: (req as any).user?.id || null,
+                groupId: (req.body as any).groupId || null,
             }
         });
 

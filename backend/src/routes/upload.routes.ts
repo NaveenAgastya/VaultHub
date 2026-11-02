@@ -1,3 +1,4 @@
+import { optionalAuth } from "../middleware/auth";
 import { Router } from "express";
 import { createUpload } from "../controllers/upload.controller";
 import { enforceUploadQuota } from "../middleware/uploadQuota";
@@ -26,11 +27,11 @@ const router = Router();
 //hand it over to teh createUpload controller function 
 
 // standard single put (file<=16 MB)
-router.post("/api/upload",enforceUploadQuota, createUpload);
+router.post("/api/upload", optionalAuth, enforceUploadQuota, createUpload);
 
 
 //multiprt :start the session
-router.post("/api/upload/multipart/start", multipartLimiter,enforceUploadQuota,startMultipart);
+router.post("/api/upload/multipart/start", multipartLimiter, optionalAuth, enforceUploadQuota, startMultipart);
 
 // MultiPart: get presigned url for one chunk
 router.post("/api/upload/multipart/part",multipartLimiter,getPartUrl);
