@@ -188,7 +188,7 @@ This is automated feedback from the quick rating widget.
       
       if (successCount > 0) {
         console.log(`Feedback sent to ${successCount} inbox(es)`);
-        toast.success("Thank you, your feedback helps us improve.");
+        toast.success("Thank you, your feedback helps me improve.");
       } else {
         console.error("Both requests failed");
         toast.error("Failed to send feedback. Please try again.");
@@ -205,7 +205,7 @@ This is automated feedback from the quick rating widget.
     <Stack gap={6} align="center" mt="md" pt="md"
       style={{ borderTop: "1px dashed var(--mantine-color-default-border)" }}>
       {sent ? (
-        <Text fz="xs" c="dimmed">Thank you, your feedback helps us improve.</Text>
+        <Text fz="xs" c="dimmed">Thank you, your feedback helps me improve.</Text>
       ) : (
         <>
           <Text fz="xs" c="dimmed">How was your experience?</Text>

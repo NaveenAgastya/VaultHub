@@ -538,9 +538,27 @@ export async function initializeFileShards(req: AuthenticatedRequest, res: Respo
       });
     }
 
-    const file = await prisma.file.findFirst({
+    let file = await prisma.file.findFirst({
       where: { id: fileId, groupId }
     });
+
+    if (!file) {
+      // Check if file belongs to user (by id or token) and link it to this group
+      file = await prisma.file.findFirst({
+        where: {
+          OR: [
+            { id: fileId, uploaderId: userId },
+            { token: fileId, uploaderId: userId }
+          ]
+        }
+      });
+      if (file) {
+        await prisma.file.update({
+          where: { id: file.id },
+          data: { groupId }
+        });
+      }
+    }
 
     if (!file) {
       return res.status(404).json({

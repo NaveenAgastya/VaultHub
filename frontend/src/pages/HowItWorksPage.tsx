@@ -427,7 +427,7 @@ export function HowItWorksPage() {
           <StepBadge n={1} />
           <div>
             <Text fw={600} fz="sm">Select your file</Text>
-            <Text fz="sm" c="dimmed">Drag and drop or click to choose a file from your device. We support files up to 500 MB.</Text>
+            <Text fz="sm" c="dimmed">Drag and drop or click to choose a file from your device. I support files up to 500 MB.</Text>
           </div>
         </Group>
 
@@ -450,9 +450,9 @@ export function HowItWorksPage() {
           <div>
             <Text fw={600} fz="sm">Upload to cloud storage</Text>
             <Text fz="sm" c="dimmed">
-              Only the locked file is uploaded. Our server stores metadata (filename, size, expiry), never the content.
+              Only the locked file is uploaded. My server stores metadata (filename, size, expiry), never the content.
               That is what{" "}
-              <Term tip="We store only what the service needs. Never the password, never the content. Even a full server breach leaks only locked boxes.">zero-knowledge</Term>{" "}
+              <Term tip="I store only what the service needs. Never the password, never the content. Even a full server breach leaks only locked boxes.">zero-knowledge</Term>{" "}
               means.
             </Text>
           </div>
@@ -470,7 +470,7 @@ export function HowItWorksPage() {
       <Box mt="xl">
         <InfoBanner>
           When the recipient opens the link and enters the password, their browser downloads the locked
-          file, derives the same key and unlocks it locally. Our server never sees the password or the
+          file, derives the same key and unlocks it locally. My server never sees the password or the
           unlocked file.
         </InfoBanner>
       </Box>

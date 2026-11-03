@@ -398,8 +398,8 @@ export function DeepDivePage() {
 
   return (
     <PageShell
-      title="How Sendly actually works"
-      subtitle="A walkthrough of what happens to your file, on your device, on our server, and in storage."
+      title="How VaultHub actually works"
+      subtitle="A walkthrough of what happens to your file on your device, on my server, and in storage."
     >
       <Box mt="md" style={{ display: "grid", gap: 12 }}>
         <DeepRow number={1} title="You pick a file and a password" illustration="/illustrations/enter-password2.svg" alt="Choosing a password on the upload page">
@@ -421,7 +421,7 @@ export function DeepDivePage() {
           Your browser sends each sealed piece straight to cloud storage over a{" "}
           <Term tip="A temporary signed URL that allows one single action on one single object, then expires.">presigned URL</Term>{" "}
           that expires in minutes. Up to four pieces travel at the same time. If one piece
-          fails, only that piece is retried. Our server never sees the content.
+          fails, only that piece is retried. My server never sees the content.
         </DeepRow>
 
         <DeepRow flip number={4} title="The link carries rules, not data" illustration="/illustrations/share-link.svg" alt="A share link being handed over">
@@ -434,12 +434,12 @@ export function DeepDivePage() {
           The recipient's browser downloads the sealed pieces, rebuilds the same key from the
           password and the salt, and verifies every authentication tag before reassembling the
           file. If a single byte was changed anywhere, unlocking fails. Nothing unlocked ever
-          touches our server.
+          touches my server.
         </DeepRow>
 
         <DeepRow flip number={6} title="When the link retires, deletion is real" illustration="/illustrations/link-expired.svg" alt="An expired link being discarded">
           When the expiry date or the download limit is reached, the server stops handing out
-          passes and the stored object is removed from storage. Abandoned uploads are aborted
+          passes and the stored object is permanently removed from storage. Abandoned uploads are aborted
           and cleaned. Nothing stays online waiting to be found.
         </DeepRow>
 
@@ -448,14 +448,14 @@ export function DeepDivePage() {
             The honest limits, in simple words
           </Text>
           <Text fz="sm" c="dimmed" lh={1.7}>
-            The real limit is your internet connection, not our server. Most home and mobile
+            The real limit is your internet connection, not my server. Most home and mobile
             internet connections are built to download data much faster than they upload it.
             This is why receiving a file usually feels instant, while sending a large file can
             take a few minutes. Your actual speed depends on your Internet Service Provider,
             your router, and your Wi-Fi signal.
           </Text>
           <Text fz="sm" c="dimmed" lh={1.7} mt="sm">
-            We cap shares at 500 MB on purpose. This keeps uploads finishable on normal
+            I cap shares at 500 MB on purpose. This keeps uploads finishable on normal
             connections and ensures the service stays fast and reliable for everyone.
           </Text>
         </Paper>

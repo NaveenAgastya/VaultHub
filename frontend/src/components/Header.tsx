@@ -16,7 +16,7 @@ const links = [
   { to: "/faq", label: "FAQ", tip: "Quick answers" },
   { to: "/about", label: "About", tip: "Why VaultHub" },
   { to: "/terms", label: "Terms", tip: "The rules" },
-  { to: "/privacy", label: "Privacy", tip: "What we store" },
+  { to: "/privacy", label: "Privacy", tip: "What I store" },
 ];
 
 export function Header() {

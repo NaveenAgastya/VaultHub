@@ -52,7 +52,7 @@ export function WelcomeModal({ opened, onClose }: WelcomeModalProps) {
           alt="Welcome" 
           style={{ width: "100%", maxWidth: 180, margin: "0 auto 16px" }}
         />
-        <Text fz="lg" fw={700} c="gray.9" mb="xs">Welcome to Sendly</Text>
+        <Text fz="lg" fw={700} c="gray.9" mb="xs">Welcome to VaultHub</Text>
         <Text fz="sm" c="gray.6">Simple, private file sharing</Text>
       </div>
     </Modal>

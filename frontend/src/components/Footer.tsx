@@ -103,13 +103,13 @@ export function Footer() {
           </Stack>
           <Stack gap={4} align="flex-start">
             <Text fz={10} fw={700} tt="uppercase" c="dimmed">Contact</Text>
-            <Anchor href="mailto:rk096327945@gmail.com" fz="xs" c="dimmed" underline="never">Email us</Anchor>
+            <Anchor href="mailto:rk096327945@gmail.com" fz="xs" c="dimmed" underline="never">Email me</Anchor>
           </Stack>
           <Stack gap={4} align="flex-start">
             <Text fz={10} fw={700} tt="uppercase" c="dimmed">Feedback</Text>
             <Anchor component={Link} to="/feedback" fz="xs" c="dimmed" underline="never"
               style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-              <Star size={12} /> Rate us
+              <Star size={12} /> Feedback
             </Anchor>
           </Stack>
         </SimpleGrid>

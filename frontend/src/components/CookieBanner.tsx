@@ -39,9 +39,9 @@ export function CookieBanner({ hidden = false }: CookieBannerProps) {
           <Cookie size={20} color="var(--mantine-color-brand-6)" />
         </div>
         <div style={{ flex: 1 }}>
-          <Text fz="sm" fw={700} mb={4}>We use functional cookies</Text>
+          <Text fz="sm" fw={700} mb={4}>Functional cookies only</Text>
           <Text fz="xs" c="dimmed" mb="md" lh={1.5}>
-            VaultHub uses a small technical cookie to keep the service safe, remember your display preference, and recover interrupted uploads. We do not use tracking or advertising cookies.
+            VaultHub uses a small technical cookie to keep the service safe, remember your display preference, and recover interrupted uploads. I do not use tracking or advertising cookies.
           </Text>
           <Button size="xs" fullWidth onClick={handleAccept}>I Agree</Button>
         </div>

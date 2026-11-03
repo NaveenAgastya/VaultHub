@@ -22,7 +22,7 @@ const stageTextV2: Record<UploadStatusStageV2, string> = {
   downloading: "Preparing your download…",
   decrypting: "Unlocking the file on your device…",
   complete: "Your file is ready.",
-  error: "We could not finish this step.",
+  error: "Could not finish this step.",
 };
 
 export function UploadStatusPanelV2({

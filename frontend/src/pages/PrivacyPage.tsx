@@ -149,12 +149,12 @@ import { Term } from "../components/Term";
 
 export function PrivacyPage() {
   return (
-    <PageShell title="Privacy Policy" subtitle="Last updated: August 25, 2026.">
+    <PageShell title="Privacy Policy" subtitle="Last updated: November 2, 2026.">
       <Illustration src="/illustrations/privacy.svg" alt="Private data protected" maxWidth={280} />
 
       <Group mt="md">
         <InfoBanner>
-          The short version: Sendly does not receive your password or an unlocked encrypted file. We do not use uploaded files for AI training or advertising, and temporary shares are removed according to their configured limits.
+          The short version: VaultHub does not receive your password or an unlocked encrypted file. I do not use uploaded files for AI training or advertising, and temporary shares are removed according to their configured limits.
         </InfoBanner>
       </Group>
 
@@ -162,24 +162,25 @@ export function PrivacyPage() {
         <section>
           <h2 className="text-xl font-semibold text-gray-800">1. Introduction</h2>
           <p>
-            Sendly is a file-sharing service designed to make temporary handoffs more private. When encryption is enabled, your browser protects the file with{" "}
-            <Term tip="A modern authenticated encryption standard. It protects the file and detects tampering when the file is opened.">AES-GCM</Term>{" "}
-            before upload. Sendly does not receive the password needed to unlock it.
+            VaultHub is a file vault and sharing platform designed to make file handoffs strictly private. When encryption is enabled, your browser protects the file with{" "}
+            <Term tip="A modern authenticated encryption standard. It protects the file and detects tampering when the file is opened.">AES-GCM-256</Term>{" "}
+            before upload. VaultHub does not receive the password needed to unlock it.
           </p>
           <p className="mt-2">This policy explains what information the service handles, why it is needed, and what happens when a share reaches its limits.</p>
         </section>
 
         <section>
-          <h2 className="text-xl font-semibold text-gray-800">2. Information we handle</h2>
+          <h2 className="text-xl font-semibold text-gray-800">2. Information I handle</h2>
           <ul className="list-disc pl-6 space-y-2">
             <li><strong>File metadata:</strong> filename, size, MIME type, upload timestamp, and expiration information.</li>
             <li><strong>Protected-file parameters:</strong> the IV and salt needed for browser-side decryption. These values are not the password and cannot unlock the file by themselves.</li>
-            <li><strong>Abuse-prevention information:</strong> an IP address and basic User-Agent information may be processed for rate limiting and protection against repeated password attempts. The backend may also use a random HTTP-only <code>sendly_id</code> cookie as a browser identifier for these protections.</li>
+            <li><strong>Group Vault Shards:</strong> when Shamir's Secret Sharing is enabled, cryptographic polynomial points (shards) are distributed across authorized group members so no single entity holds the full decryption key.</li>
+            <li><strong>Abuse-prevention information:</strong> an IP address and basic User-Agent information may be processed for rate limiting and protection against repeated password attempts. The backend may also use a random HTTP-only <code>vaulthub_id</code> cookie as a browser identifier for these protections.</li>
           </ul>
-          <p className="mt-2 font-medium">Sendly does not collect:</p>
+          <p className="mt-2 font-medium">VaultHub does not collect:</p>
           <ul className="list-disc pl-6 space-y-1">
             <li>Passwords or encryption keys.</li>
-            <li>Account information; Sendly does not require accounts.</li>
+            <li>Unencrypted file contents or file scanning data.</li>
             <li>Advertising or analytics cookies.</li>
             <li>The password, password hash, or file bytes stored in your browser’s IndexedDB upload checkpoint.</li>
           </ul>
@@ -188,46 +189,44 @@ export function PrivacyPage() {
         <section>
           <h2 className="text-xl font-semibold text-gray-800">3. File contents and AI training</h2>
           <p>
-            Encrypted files are unreadable to Sendly by design. For unencrypted files, the service does not open, inspect, or analyze the contents. A small set of risky file extensions may be blocked as a baseline safety measure. Uploaded files are not used to train AI models, sold, or shared for advertising.
+            Encrypted files are unreadable to VaultHub by design. For unencrypted files, I do not open, inspect, or analyze the contents. A small set of risky file extensions may be blocked as a baseline safety measure. Uploaded files are not used to train AI models, sold, or shared for advertising.
           </p>
         </section>
 
         <section>
           <h2 className="text-xl font-semibold text-gray-800">4. Retention and deletion</h2>
           <p>
-<p>
-  Temporary shares are kept only for the time and download count configured by the sender. Automated cleanup removes expired file data and its associated metadata. Once removed, a file cannot be recovered through Sendly.
-</p>
+            Temporary shares are kept only for the time and download count configured by the sender. Automated cleanup removes expired file data from S3 storage and its associated metadata from the database. Once removed, a file cannot be recovered through VaultHub.
           </p>
         </section>
 
         <section>
           <h2 className="text-xl font-semibold text-gray-800">5. Service providers</h2>
-          <p>Sendly uses infrastructure providers to operate the service, including:</p>
+          <p>VaultHub uses infrastructure providers to operate the service, including:</p>
           <ul className="list-disc pl-6 mt-2 space-y-1">
-            <li>Object storage for temporary file data.</li>
-            <li>A database for file metadata and service operation.</li>
-            <li>Legal authorities only when disclosure is required by law.</li>
+            <li>Secure object storage (AWS S3) for temporary file data.</li>
+            <li>A PostgreSQL database for file metadata and user/group vault management.</li>
+            <li>Legal authorities only when disclosure is strictly required by law.</li>
           </ul>
         </section>
 
         <section>
           <h2 className="text-xl font-semibold text-gray-800">6. Advertising and cookies</h2>
           <p>
-            Sendly does not currently show advertising or use advertising trackers. The service does not require login sessions. Technical browser storage is limited to features such as the theme preference and resumable-upload checkpoints. See the <a href="/cookies" className="text-blue-600 hover:underline font-medium">Cookie Policy</a> for details.
+            VaultHub does not show advertising or use third-party advertising trackers. Technical browser storage is limited to essential operational features such as theme preference, authentication tokens for group vaults, and resumable-upload checkpoints. See the <a href="/cookies" className="text-blue-600 hover:underline font-medium">Cookie Policy</a> for details.
           </p>
         </section>
 
         <section>
           <h2 className="text-xl font-semibold text-gray-800">7. Your questions and rights</h2>
           <p>
-            Because Sendly does not maintain user accounts, there is no profile for us to provide or correct. If you have a privacy concern or need help with a specific share, contact us and we will review it as far as the available information allows.
+            For anonymous public uploads, no user profile is created. For registered accounts using group vaults, you have full control over your files, vaults, and account data anytime. If you have a privacy concern or question, contact me and I will review it promptly.
           </p>
         </section>
 
         <section>
           <h2 className="text-xl font-semibold text-gray-800">8. Changes to this policy</h2>
-          <p>We will update this page and its “Last updated” date when the service’s data practices materially change.</p>
+          <p>I will update this page and its “Last updated” date whenever data practices or platform features materially change.</p>
         </section>
 
         <section>

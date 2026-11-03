@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Alert, Badge, Box, Button, Card, Group, Paper, Progress, Stack, Text, Textarea, Title } from "@mantine/core";
 import { ArrowRight, Check, Eye, FileLock2, FileText, KeyRound, RotateCcw } from "lucide-react";
 
-const demoTextV2 = `# Sendly demo environment file\nDEMO_APP_NAME=Sendly-Demo\nDEMO_STORAGE_PROVIDER=Example-Storage\nDEMO_BUCKET=demo-bucket-not-real\nDEMO_REGION=example-region-1\nDEMO_ENCRYPTION=Browser-AES-GCM\nDEMO_NOTE=This-file-is-safe-demo-data\n`;
+const demoTextV2 = `# VaultHub demo environment file\nDEMO_APP_NAME=VaultHub-Demo\nDEMO_STORAGE_PROVIDER=Example-Storage\nDEMO_BUCKET=demo-bucket-not-real\nDEMO_REGION=example-region-1\nDEMO_ENCRYPTION=Browser-AES-GCM\nDEMO_NOTE=This-file-is-safe-demo-data\n`;
 
 export default function SendlyLearningLabV2() {
   const [videoUrl, setVideoUrl] = useState("");
@@ -55,7 +55,7 @@ export default function SendlyLearningLabV2() {
     <Stack gap="lg">
       <Card withBorder radius="lg" p="xl">
         <Group justify="space-between" align="flex-start">
-          <div><Badge color="blue">Development learning lab</Badge><Title order={2} mt="xs">See what Sendly does</Title><Text c="dimmed" mt={4}>This is safe demo data. It never uses your real environment or passwords.</Text></div>
+          <div><Badge color="blue">Development learning lab</Badge><Title order={2} mt="xs">See what VaultHub does</Title><Text c="dimmed" mt={4}>This is safe demo data. It never uses your real environment or passwords.</Text></div>
           <FileLock2 size={34} aria-hidden />
         </Group>
       </Card>
@@ -79,7 +79,7 @@ export default function SendlyLearningLabV2() {
       <Card withBorder radius="lg" p="xl">
         <Title order={3}>Explanation video</Title>
         <TextInputV2 value={videoUrl} onChange={setVideoUrl} />
-        {safeVideoUrl ? <Box component="iframe" title="Sendly explanation" src={safeVideoUrl} w="100%" h={280} mt="md" style={{ border: 0, borderRadius: 12 }} /> : <Box component="video" src="/demo-v2/sendly-how-it-works-v2.mp4" autoPlay muted loop playsInline controls w="100%" mt="md" style={{ borderRadius: 12, maxHeight: 360 }} />}
+        {safeVideoUrl ? <Box component="iframe" title="VaultHub explanation" src={safeVideoUrl} w="100%" h={280} mt="md" style={{ border: 0, borderRadius: 12 }} /> : <Box component="video" src="/demo-v2/sendly-how-it-works-v2.mp4" autoPlay muted loop playsInline controls w="100%" mt="md" style={{ borderRadius: 12, maxHeight: 360 }} />}
       </Card>
 
       <Card withBorder radius="lg" p="xl">

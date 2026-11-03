@@ -1,0 +1,85 @@
+{
+  "timestamp": "2026-11-02T17:25:41.801Z",
+  "total": 11,
+  "passed": 11,
+  "failed": 0,
+  "results": [
+    {
+      "suite": "Security & Config",
+      "name": "Verify Environment Variables Loaded Correctly",
+      "status": "PASSED",
+      "details": "Bucket: vaulthub2-files-naveen, Region: ap-south-1, JWT_SECRET length: 46",
+      "durationMs": 4
+    },
+    {
+      "suite": "Security & Config",
+      "name": "Verify Frontend .env Contains No AWS / Database Secrets",
+      "status": "PASSED",
+      "details": "Frontend .env is isolated and clean from all backend/AWS credentials.",
+      "durationMs": 1
+    },
+    {
+      "suite": "Security & Config",
+      "name": "Verify Git Ignore Blocks All .env Secret Files",
+      "status": "PASSED",
+      "details": ".gitignore properly masks all .env files and preserves *.env.example",
+      "durationMs": 0
+    },
+    {
+      "suite": "S3 Storage & Expiry",
+      "name": "Upload Test File to S3 Bucket",
+      "status": "PASSED",
+      "details": "Object test-expired-f3f8015a-5da4-45db-9c56-d8eb7102b88e.txt uploaded to vaulthub2-files-naveen and verified via HeadObject.",
+      "durationMs": 517
+    },
+    {
+      "suite": "S3 Storage & Expiry",
+      "name": "Create Expired DB Record and Execute S3 Cleanup Job",
+      "status": "PASSED",
+      "details": "File test-expired-f3f8015a-5da4-45db-9c56-d8eb7102b88e.txt deleted from S3 and marked deleted in PostgreSQL. Total purged: 1",
+      "durationMs": 248
+    },
+    {
+      "suite": "S3 Storage & Expiry",
+      "name": "Verify Direct deleteFileFromS3 Functionality",
+      "status": "PASSED",
+      "details": "deleteFileFromS3 confirmed deleted from S3.",
+      "durationMs": 221
+    },
+    {
+      "suite": "Shamir Secret Sharing",
+      "name": "Split Secret into (k=3, n=5) Shares and Reconstruct",
+      "status": "PASSED",
+      "details": "Successfully split into 5 shares and reconstructed password 'SuperSecurePassword2026!#$' with 3 and 4 shares.",
+      "durationMs": 2
+    },
+    {
+      "suite": "Shamir Secret Sharing",
+      "name": "Verify Share String Serialization & Parsing",
+      "status": "PASSED",
+      "details": "Formatted: VH-SSS:token-ab:2:d41d8cd98f00b204e9800998ecf8427e -> Parsed successfully: x=2",
+      "durationMs": 0
+    },
+    {
+      "suite": "Database & Group Relations",
+      "name": "Verify Group and User Schema Consistency",
+      "status": "PASSED",
+      "details": "DB Records: Users: 5, Groups: 3, Files: 40, Shards: 4",
+      "durationMs": 33
+    },
+    {
+      "suite": "Rebranding & UX Audit",
+      "name": "Verify Application Title and Meta in index.html",
+      "status": "PASSED",
+      "details": "index.html correctly branded as VaultHub with no legacy references.",
+      "durationMs": 1
+    },
+    {
+      "suite": "Rebranding & UX Audit",
+      "name": "Verify Group Vault Upload & Shamir Token Linking",
+      "status": "PASSED",
+      "details": "Group 'Alpha Security Group' verified with threshold 2 of 3",
+      "durationMs": 19
+    }
+  ]
+}

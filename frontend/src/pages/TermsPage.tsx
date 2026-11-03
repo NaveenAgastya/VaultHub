@@ -96,17 +96,18 @@ import { Term } from "../components/Term";
 
 export function TermsPage() {
   return (
-    <PageShell title="Terms of Service" subtitle="Last updated: August 25, 2026. Please read before using Sendly.">
+    <PageShell title="Terms of Service" subtitle="Last updated: November 2, 2026. Please read before using VaultHub.">
       <Illustration src="/illustrations/contract.svg" alt="A simple agreement" maxWidth={280} />
 
       <div className="space-y-8 text-sm text-gray-700 leading-relaxed">
         <section>
-          <h2 className="text-xl font-semibold text-gray-800">1. Using Sendly</h2>
+          <h2 className="text-xl font-semibold text-gray-800">1. Using VaultHub</h2>
           <p>
-            Sendly is a file-sharing service with optional browser-based{" "}
+            VaultHub is a secure file sharing and group vault platform with optional browser-based{" "}
             <Term tip="Encryption scrambles a file before upload so that only the correct password can unlock it.">
-              encryption
-            </Term>. By using Sendly, you agree to use it lawfully and to follow these terms. If you do not agree, please do not use the service.
+              AES-GCM encryption
+            </Term>{" "}
+            and Shamir's Secret Sharing. By using VaultHub, you agree to use it lawfully and to follow these terms. If you do not agree, please do not use the service.
           </p>
         </section>
 
@@ -114,9 +115,10 @@ export function TermsPage() {
           <h2 className="text-xl font-semibold text-gray-800">2. What the service provides</h2>
           <ul className="list-disc pl-6 space-y-1">
             <li>File uploads up to the current 500 MB per-file limit.</li>
-            <li>Temporary sharing with the time and download limits shown in the product.</li>
-            <li>Automatic removal of temporary shares when their configured limits are reached.</li>
-            <li>Browser-side encryption with AES-GCM when you choose to protect a file.</li>
+            <li>Temporary sharing with the time and download limits configured by the sender.</li>
+            <li>Automatic deletion of temporary files from S3 when limits are reached.</li>
+            <li>Browser-side encryption with AES-GCM-256 before upload.</li>
+            <li>Collaborative Group Vaults protected by $k$-of-$n$ Shamir's Secret Sharing.</li>
           </ul>
         </section>
 
@@ -124,35 +126,35 @@ export function TermsPage() {
           <h2 className="text-xl font-semibold text-gray-800">3. Your responsibilities</h2>
           <ul className="list-disc pl-6 space-y-1">
             <li>Share only files you own or are authorized to distribute.</li>
-            <li>Do not use Sendly for unlawful, harmful, abusive, or malicious material.</li>
-            <li>Keep passwords private and send them only to the intended recipient.</li>
-            <li>Keep another copy of anything important before creating a temporary share.</li>
+            <li>Do not use VaultHub for unlawful, harmful, abusive, or malicious material.</li>
+            <li>Keep passwords and cryptographic shards secure and share them only with intended recipients.</li>
+            <li>Keep a backup copy of anything important before creating a temporary share.</li>
           </ul>
         </section>
 
         <section>
           <h2 className="text-xl font-semibold text-gray-800">4. Content and safety</h2>
           <p>
-            To protect the service and its users, Sendly may restrict or remove material that creates a security, legal, or operational risk. We may also limit access when necessary to investigate abuse or comply with a lawful request.
+            To protect the platform and its users, I may restrict or remove material that creates a security, legal, or operational risk. I may also limit access when necessary to investigate abuse or comply with a lawful request.
           </p>
         </section>
 
         <section>
           <h2 className="text-xl font-semibold text-gray-800">5. Ownership</h2>
-          <p>You keep your rights to the files you share. The Sendly name, design, and software belong to the project team.</p>
+          <p>You keep all rights to the files you share. The VaultHub name, design, and software belong to me.</p>
         </section>
 
         <section>
           <h2 className="text-xl font-semibold text-gray-800">6. Availability</h2>
           <p>
-            Sendly is an early-stage service provided on an “as available” basis. We work to keep it reliable, but we cannot promise uninterrupted access or guarantee that every upload or download will succeed. Do not use Sendly as the only copy of important material.
+            VaultHub is provided on an “as available” basis. I work to keep it reliable and secure, but I cannot promise uninterrupted access or guarantee that every upload or download will succeed. Do not use VaultHub as the only copy of important material.
           </p>
         </section>
 
         <section>
           <h2 className="text-xl font-semibold text-gray-800">7. Questions?</h2>
           <p>
-            We are happy to help: <a href="mailto:rk096327945@gmail.com" className="text-blue-600 hover:underline font-medium">rk096327945@gmail.com</a>
+            I am happy to help: <a href="mailto:rk096327945@gmail.com" className="text-blue-600 hover:underline font-medium">rk096327945@gmail.com</a>
           </p>
         </section>
       </div>

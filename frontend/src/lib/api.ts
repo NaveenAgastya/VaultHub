@@ -58,6 +58,9 @@ export async function requestUploadUrl(metadata: {
   salt?: string | null;
   expirySeconds?: number;
   maxDownloads?: number;
+  groupId?: string | null;
+  shamirK?: number | null;
+  shamirN?: number | null;
 }) {
   console.log("[API] requestUploadUrl called with:", metadata);
   

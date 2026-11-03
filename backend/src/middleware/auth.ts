@@ -1,7 +1,10 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 
-export const JWT_SECRET = process.env.JWT_SECRET || "vaulthub_super_secret_jwt_key_2026_secure";
+const isProduction = process.env.NODE_ENV === "production";
+export const JWT_SECRET = process.env.JWT_SECRET || (isProduction ? (() => {
+  throw new Error("CRITICAL SECURITY ERROR: JWT_SECRET environment variable is required in production mode.");
+})() : "vaulthub_dev_jwt_secret_key_2026");
 
 export interface AuthenticatedUser {
   id: string;

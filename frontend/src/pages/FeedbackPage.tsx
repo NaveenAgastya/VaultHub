@@ -114,7 +114,7 @@ ${message || "(No message provided)"}`;
     const createPayload = (accessKey: string) => ({
       access_key: accessKey,
       subject: `Feedback: ${stars}/5 stars`,
-      from_name: "Sendly ",
+      from_name: "VaultHub",
       message: formattedMessage,
       "Rating": `${stars}/5`,
       "Page": window.location.pathname,
@@ -138,7 +138,7 @@ ${message || "(No message provided)"}`;
       const successCount = [result1, result2].filter(r => r.status === "fulfilled").length;
       
       if (successCount > 0) {
-        toast.success("Thanks😊 Feedback sent to the team!");
+        toast.success("Thanks😊 Feedback sent to me!");
         setStars(0);
         setMessage("");
       } else {
@@ -153,22 +153,22 @@ ${message || "(No message provided)"}`;
   };
 
   return (
-    <PageShell title="Rate your experience" subtitle="30 seconds of your time makes Sendly better for everyone.">
+    <PageShell title="Rate your experience" subtitle="30 seconds of your time makes VaultHub better for everyone.">
       <Illustration src="/illustrations/feedback.svg" alt="Sharing feedback" maxWidth={240} />
 
       <Card withBorder radius="md" p={{ base: "md", sm: "lg" }} mt="md">
         <Stack gap="md">
-          <Text fw={600}>How was Sendly for you?</Text>
+          <Text fw={600}>How was VaultHub for you?</Text>
           <Rating value={stars} onChange={setStars} size="lg" />
           <Textarea
-            label="Anything we should know? (optional)"
-            placeholder="Too slow? Confusing? Perfect? Tell us in one line…"
+            label="Anything I should know? (optional)"
+            placeholder="Too slow? Confusing? Perfect? Tell me in one line…"
             value={message}
             onChange={(e) => setMessage(e.currentTarget.value)}
             minRows={3}
           />
           <Button loading={sending} onClick={submit}>Send feedback</Button>
-          <Text fz="xs" c="dimmed">Feedback goes straight to the team's inbox.</Text>
+          <Text fz="xs" c="dimmed">Feedback goes straight to my inbox.</Text>
         </Stack>
       </Card>
     </PageShell>

@@ -401,7 +401,7 @@ if (import.meta.env.DEV) {
       {import.meta.env.DEV && (
         <Paper withBorder p="xs" mb="md">
           <Group justify="space-between">
-            <Text size="xs" c="dimmed">Sendly V2 developer mode</Text>
+            <Text size="xs" c="dimmed">VaultHub V2 developer mode</Text>
             <Switch size="xs" label="Show technical details" checked={showDeveloperDetails} onChange={(event) => setShowDeveloperDetails(event.currentTarget.checked)} />
           </Group>
         </Paper>
@@ -412,13 +412,13 @@ if (import.meta.env.DEV) {
           <SimpleGrid cols={{ base: 1, md: 2 }} spacing="xl">
             <FileDropzone onFileSelect={handleFileSelectV2} maxSize={MAX_FILE_SIZE_V2} />
             <Stack justify="center" gap="md">
-              <Title order={2}>Simple, private file sharing</Title>
+              <Title order={2}>Simple, private file sharing & vault</Title>
               <Text c="dimmed" fz="sm" lh={1.8}>
-                Sendly lets you share files with{" "}
-                <Term tip="Cryptography means your file is scrambled into a secret code on your device before upload. Only the right password can unscramble it. Even we cannot read it.">cryptography</Term>{" "}
+                VaultHub lets you share files with{" "}
+                <Term tip="Cryptography means your file is scrambled into a secret code on your device before upload. Only the right password can unscramble it. Even I cannot read it.">cryptography</Term>{" "}
                 and a{" "}
-                <Term tip="After 1 day, or after the number of downloads you choose, the link stops working and the file is deleted forever. Nothing stays online">temporary cloud storage & link</Term>{" "}
-                Only the person you send it to can open the file
+                <Term tip="After your chosen duration or download limit, the link stops working and the file is permanently deleted from storage. Nothing stays online.">temporary cloud storage & link</Term>.{" "}
+                Only the person you send it to can unlock the file.
               </Text>
               <Stack gap={6} mt={4}>
                 <Group gap={8}><HardDrive size={15} style={{ color: "var(--mantine-color-blue-6)", flexShrink: 0 }} /><Text fz="xs" c="dimmed">Share files up to 500 MB.</Text></Group>

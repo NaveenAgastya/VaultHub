@@ -1,6 +1,7 @@
 import { Response } from "express";
 import prisma from "../lib/prisma";
 import { AuthenticatedRequest } from "../middleware/auth";
+import { deleteFileFromS3 } from "../services/s3Service";
 
 export async function getUserProfile(req: AuthenticatedRequest, res: Response) {
   try {
@@ -67,6 +68,8 @@ export async function getUserProfile(req: AuthenticatedRequest, res: Response) {
           expiresAt: f.expiresAt,
           createdAt: f.createdAt,
           group: f.group,
+          shamirK: f.shamirK,
+          shamirN: f.shamirN,
           shareUrl: `${process.env.FRONTEND_URL || "http://localhost:5173"}/file/${f.token}`,
         }))
       }
@@ -103,6 +106,14 @@ export async function deleteUserFile(req: AuthenticatedRequest, res: Response) {
       });
     }
 
+    // Delete the file from AWS S3
+    if (file.storedName) {
+      await deleteFileFromS3(file.storedName).catch((err) => {
+        console.error(`[UserController] Failed to delete S3 file ${file.storedName}:`, err);
+      });
+    }
+
+    // Mark as deleted in PostgreSQL
     await prisma.file.update({
       where: { id: file.id },
       data: { isDeleted: true }
@@ -110,7 +121,7 @@ export async function deleteUserFile(req: AuthenticatedRequest, res: Response) {
 
     return res.json({
       success: true,
-      message: "File removed successfully."
+      message: "File removed successfully from S3 and database."
     });
   } catch (error) {
     console.error("[UserController] deleteUserFile error:", error);

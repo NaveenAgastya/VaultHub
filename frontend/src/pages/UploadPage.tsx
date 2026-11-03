@@ -957,7 +957,7 @@
 //             <Stack justify="center" gap="md">
 //               <Title order={2}>Simple, private file sharing</Title>
 //               <Text c="dimmed" fz="sm" lh={1.8}>
-//                 Sendly lets you share files with{" "}
+//                 VaultHub lets you share files with{" "}
 //                 <Term tip="Cryptography means your file is scrambled into a secret code on your device before upload. Only the right password can unscramble it. Even we cannot read it.">cryptography</Term>{" "}
 //                 and a{" "}
 //                 <Term tip="After 1 day, or after the number of downloads you choose, the link stops working and the file is deleted forever. Nothing stays online.">link that deletes itself</Term>.
@@ -1201,7 +1201,7 @@ useEffect(() => {
             <Stack justify="center" gap="md">
               <Title order={2}>Simple, private file sharing</Title>
               <Text c="dimmed" fz="sm" lh={1.8}>
-                Sendly lets you share files with{" "}
+                VaultHub lets you share files with{" "}
                 <Term tip="Cryptography means your file is scrambled into a secret code on your device before upload. Only the right password can unscramble it. Even we cannot read it.">cryptography</Term>{" "}
                 and a{" "}
                 <Term tip="After 1 day, or after the number of downloads you choose, the link stops working and the file is deleted forever. Nothing stays online">temporary cloud storage & link </Term>

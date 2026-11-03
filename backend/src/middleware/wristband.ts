@@ -46,10 +46,10 @@ even when frontend and backend are on different domains (Vercel -> duckdns).
 localhost is treated as a secure context by Chrome/Firefox, so local testing still works.
 */
 export function assignWristband(req: Request, res: Response, next: NextFunction) {
-    let id = (req as any).cookies?.sendly_id;
+    let id = (req as any).cookies?.vaulthub_id || (req as any).cookies?.sendly_id;
     if (!id) {
         id = crypto.randomUUID();
-        res.cookie("sendly_id", id, {
+        res.cookie("vaulthub_id", id, {
             httpOnly: true,        // browser JS can't read/copy it
             sameSite: "none",      // FIX: allow cross-site storage
             secure: true,          // required with sameSite none (localhost counts as secure)

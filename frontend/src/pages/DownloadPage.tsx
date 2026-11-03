@@ -1017,7 +1017,7 @@ export function DownloadPage() {
       {import.meta.env.DEV && (
         <Paper withBorder p="xs" mb="md">
           <Group justify="space-between">
-            <Text size="xs" c="dimmed">Sendly Download developer mode</Text>
+            <Text size="xs" c="dimmed">VaultHub Download developer mode</Text>
             <Switch size="xs" label="Show technical details" checked={showDeveloperDetails} onChange={(event) => setShowDeveloperDetails(event.currentTarget.checked)} />
           </Group>
         </Paper>
@@ -1063,7 +1063,7 @@ export function DownloadPage() {
             </Paper>
             <div>
               <Title order={3}>Download files</Title>
-              <Text fz="xs" c="dimmed">Shared securely with Sendly</Text>
+              <Text fz="xs" c="dimmed">Shared securely with VaultHub</Text>
             </div>
           </Group>
 

@@ -134,7 +134,7 @@ export function ShareLinkCard(props: ShareLinkCardProps) {
             <Group justify="space-between" align="center" wrap="nowrap">
               {/* ✅ The dotted Term is now HERE, so tap/hover works exactly like on the upload page */}
               <Text fz="xs" lh={1.5}>
-                <Term tip="This puts your password after the # sign in the link, The # part is never sent to our serverthe recipient's browser reads it and fills the password in automatically But anyone who gets this link can open the file, so only send it to the right person For maximum safety, keep this OFF and send the password in a separate message">
+                <Term tip="This puts your password after the # sign in the link. The # part is never sent to my server — the recipient's browser reads it and fills the password in automatically. Anyone who gets this link can open the file, so only send it to the right person. For maximum security, keep this OFF and send the password in a separate channel.">
                   Embed password in link
                 </Term>
                 ? Easier, but less secure.

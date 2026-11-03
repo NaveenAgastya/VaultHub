@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   Container,
   Card,
@@ -24,6 +24,9 @@ import {
   NumberInput,
   Progress,
   PasswordInput,
+  Select,
+  FileInput,
+  Switch,
 } from "@mantine/core";
 import {
   Users,
@@ -48,6 +51,7 @@ import {
   Eye,
   EyeOff,
   Layers,
+  UploadCloud,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
@@ -73,7 +77,13 @@ import type {
   UserFile,
   FileShardsData,
 } from "../lib/authApi";
-import { decryptFile } from "../lib/crypto";
+import { decryptFileAuto, encryptFile } from "../lib/crypto";
+import {
+  downloadBlobWithProgress,
+  triggerDownloadFromBlob,
+  triggerDownloadFromArrayBuffer,
+} from "../lib/download";
+import { requestUploadUrl, uploadFileToS3WithProgress } from "../lib/api";
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
@@ -93,18 +103,6 @@ function formatDate(iso: string): string {
   } catch {
     return iso;
   }
-}
-
-function triggerDownload(buffer: ArrayBuffer, fileName: string, mimeType: string) {
-  const blob = new Blob([buffer], { type: mimeType || "application/octet-stream" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }
 
 export default function DashboardPage() {
@@ -147,6 +145,7 @@ export default function DashboardPage() {
   // Shamir Initialization modal
   const [initShamirOpened, setInitShamirOpened] = useState(false);
   const [initFileTarget, setInitFileTarget] = useState<UserFile | null>(null);
+  const [initSelectedToken, setInitSelectedToken] = useState<string>("");
   const [initPassword, setInitPassword] = useState("");
   const [initThreshold, setInitThreshold] = useState<number | string>(2);
 
@@ -154,6 +153,18 @@ export default function DashboardPage() {
   const [groupThresholdOpened, setGroupThresholdOpened] = useState(false);
   const [editThresholdK, setEditThresholdK] = useState<number | string>(2);
   const [editTotalN, setEditTotalN] = useState<number | string>(3);
+
+  // Group Vault Direct Upload Modal
+  const [uploadModalOpened, setUploadModalOpened] = useState(false);
+  const [uploadTargetGroupId, setUploadTargetGroupId] = useState<string>("");
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadWithShamir, setUploadWithShamir] = useState<boolean>(true);
+  const [uploadPassword, setUploadPassword] = useState<string>("");
+  const [uploadThresholdK, setUploadThresholdK] = useState<number | string>(2);
+  const [uploadExpiryHours, setUploadExpiryHours] = useState<string>("24");
+  const [isVaultUploading, setIsVaultUploading] = useState<boolean>(false);
+  const [vaultUploadProgress, setVaultUploadProgress] = useState<number>(0);
+  const [vaultUploadStage, setVaultUploadStage] = useState<string>("");
 
   // Check auth
   useEffect(() => {
@@ -358,51 +369,218 @@ export default function DashboardPage() {
       // Zero-knowledge client-side decryption if encrypted
       if (res.file.isEncrypted && res.file.iv && res.file.salt) {
         toast("Downloading encrypted ciphertext from S3...", { icon: "📥" });
-        const s3Response = await fetch(res.downloadUrl);
-        if (!s3Response.ok) {
-          throw new Error("Failed to download ciphertext from storage");
-        }
-        const encryptedBytes = await s3Response.arrayBuffer();
+        const blob = await downloadBlobWithProgress(res.downloadUrl);
+        const encryptedBytes = await blob.arrayBuffer();
 
         toast("Decrypting file with reconstructed key...", { icon: "🔐" });
-        const decryptedBytes = await decryptFile(
+        const decryptedBytes = await decryptFileAuto(
           encryptedBytes,
           res.reconstructedKey,
           res.file.salt,
-          res.file.iv
+          res.file.iv,
+          res.file.sizeBytes || encryptedBytes.byteLength
         );
 
-        triggerDownload(decryptedBytes, res.file.originalName, res.file.mimeType);
+        triggerDownloadFromArrayBuffer(decryptedBytes, res.file.originalName, res.file.mimeType);
         toast.success(`"${res.file.originalName}" successfully decrypted and downloaded!`, {
           duration: 5000,
         });
       } else {
         // Direct download
-        const a = document.createElement("a");
-        a.href = res.downloadUrl;
-        a.download = res.file.originalName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+        toast("Downloading file from storage...", { icon: "📥" });
+        const blob = await downloadBlobWithProgress(res.downloadUrl);
+        triggerDownloadFromBlob(blob, res.file.originalName);
+        toast.success(`"${res.file.originalName}" downloaded successfully!`);
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Decryption failed";
+      const msg = err instanceof Error ? err.message : "Decryption or download failed";
       toast.error(msg);
     } finally {
       setIsDecrypting(false);
     }
   };
 
-  const handleOpenInitShamir = (file: UserFile) => {
-    setInitFileTarget(file);
+  const handleOpenUploadModal = (defaultGroupId?: string) => {
+    const targetGroup =
+      defaultGroupId ||
+      selectedGroupDetails?.group.id ||
+      (groups.length > 0 ? groups[0].id : "");
+    setUploadTargetGroupId(targetGroup);
+    const grp =
+      groups.find((g) => g.id === targetGroup) ||
+      (selectedGroupDetails?.group.id === targetGroup ? selectedGroupDetails.group : null);
+    setUploadThresholdK(grp?.thresholdK || 2);
+    setUploadFile(null);
+    setUploadPassword("");
+    setUploadWithShamir(Boolean(targetGroup));
+    setUploadExpiryHours("24");
+    setVaultUploadProgress(0);
+    setVaultUploadStage("");
+    setUploadModalOpened(true);
+  };
+
+  const handlePerformVaultUpload = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!uploadFile) {
+      toast.error("Please select a file to upload");
+      return;
+    }
+    if (!uploadTargetGroupId) {
+      toast.error("Please select a target group vault");
+      return;
+    }
+    const targetGrp =
+      groups.find((g) => g.id === uploadTargetGroupId) ||
+      (selectedGroupDetails?.group.id === uploadTargetGroupId ? selectedGroupDetails.group : null);
+    const memberCount: number = targetGrp
+      ? ("memberCount" in targetGrp
+          ? (targetGrp as any).memberCount
+          : "groupMembers" in targetGrp
+          ? (targetGrp as any).groupMembers.length
+          : (targetGrp as any).totalMembersN || 2)
+      : 2;
+    const kVal = Number(uploadThresholdK) || targetGrp?.thresholdK || 2;
+
+    if (uploadWithShamir && kVal < 2) {
+      toast.error("Threshold (k) must be at least 2");
+      return;
+    }
+    if (uploadWithShamir && memberCount > 0 && kVal > memberCount) {
+      toast.error(`Threshold (k) cannot exceed member capacity (${memberCount})`);
+      return;
+    }
+
+    try {
+      setIsVaultUploading(true);
+      setVaultUploadProgress(10);
+
+      // Determine password: if user provided one, use it. If Shamir is enabled and password is blank, generate a secure random hex key.
+      let secretKey = uploadPassword.trim();
+      if (uploadWithShamir && !secretKey) {
+        const randBytes = new Uint8Array(16);
+        window.crypto.getRandomValues(randBytes);
+        secretKey = Array.from(randBytes)
+          .map((b) => b.toString(16).padStart(2, "0"))
+          .join("");
+      }
+
+      const shouldEncrypt = Boolean(secretKey);
+      let fileToUpload: File | Blob = uploadFile;
+      let salt: string | null = null;
+      let iv: string | null = null;
+
+      if (shouldEncrypt) {
+        setVaultUploadStage("Encrypting file client-side (AES-GCM-256)...");
+        const encResult = await encryptFile(uploadFile, secretKey);
+        fileToUpload = encResult.encryptedFile;
+        salt = encResult.salt;
+        iv = encResult.iv;
+        setVaultUploadProgress(25);
+      }
+
+      setVaultUploadStage("Requesting upload URL from server...");
+      const expirySeconds = (Number(uploadExpiryHours) || 24) * 3600;
+      const metaRes = await requestUploadUrl({
+        originalName: uploadFile.name,
+        mimeType: shouldEncrypt ? "application/octet-stream" : (uploadFile.type || "application/octet-stream"),
+        sizeBytes: fileToUpload.size,
+        isEncrypted: shouldEncrypt,
+        iv,
+        salt,
+        expirySeconds,
+        maxDownloads: 50,
+        groupId: uploadTargetGroupId,
+        shamirK: uploadWithShamir ? kVal : null,
+        shamirN: uploadWithShamir ? (targetGrp?.totalMembersN || memberCount) : null,
+      });
+
+      if (!metaRes.data?.presignedUrl || !metaRes.data?.token) {
+        throw new Error("Failed to allocate upload session");
+      }
+
+      setVaultUploadStage("Uploading encrypted bytes directly to S3...");
+      await uploadFileToS3WithProgress(metaRes.data.presignedUrl, fileToUpload, {
+        onProgress: (p) => {
+          setVaultUploadProgress(25 + Math.round(p * 0.55));
+        },
+      });
+
+      if (uploadWithShamir) {
+        setVaultUploadStage("Splitting secret key into Shamir shards across members...");
+        setVaultUploadProgress(85);
+        await initializeFileShards(uploadTargetGroupId, metaRes.data.token, {
+          password: secretKey,
+          thresholdK: kVal,
+        });
+      }
+
+      setVaultUploadProgress(100);
+      toast.success(
+        uploadWithShamir
+          ? `File "${uploadFile.name}" secured in group vault with ${kVal}-of-${targetGrp?.totalMembersN || memberCount} Shamir shards!`
+          : `File "${uploadFile.name}" uploaded to group vault!`,
+        { duration: 6000 }
+      );
+
+      setUploadModalOpened(false);
+      // Refresh current views
+      if (selectedGroupDetails && selectedGroupDetails.group.id === uploadTargetGroupId) {
+        const refreshedDetails = await fetchGroupDetails(uploadTargetGroupId);
+        setSelectedGroupDetails(refreshedDetails);
+      }
+      loadData();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Upload failed";
+      toast.error(msg);
+    } finally {
+      setIsVaultUploading(false);
+      setVaultUploadStage("");
+      setVaultUploadProgress(0);
+    }
+  };
+
+  const handleOpenInitShamir = (file?: UserFile) => {
+    if (file) {
+      setInitFileTarget(file);
+      setInitSelectedToken(file.token);
+    } else if (profileData?.files && profileData.files.length > 0) {
+      setInitFileTarget(profileData.files[0]);
+      setInitSelectedToken(profileData.files[0].token);
+    } else {
+      setInitFileTarget(null);
+      setInitSelectedToken("");
+    }
     setInitPassword("");
     setInitThreshold(selectedGroupDetails?.group.thresholdK || 2);
     setInitShamirOpened(true);
   };
 
+  const handleSelectTokenForShamir = (tokenVal: string | null) => {
+    setInitSelectedToken(tokenVal || "");
+    if (!tokenVal) {
+      setInitFileTarget(null);
+      return;
+    }
+    const found = (profileData?.files || []).find((f) => f.token === tokenVal)
+      || (selectedGroupDetails?.group.files || []).find((f) => f.token === tokenVal);
+    if (found) {
+      setInitFileTarget(found);
+    }
+  };
+
   const handleInitShamirSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedGroupDetails || !initFileTarget) return;
+    if (!selectedGroupDetails) return;
+
+    // Resolve target file from initFileTarget, initSelectedToken, or list
+    const targetFile = initFileTarget
+      || (profileData?.files || []).find((f) => f.token === initSelectedToken)
+      || (selectedGroupDetails.group.files || []).find((f) => f.token === initSelectedToken);
+
+    if (!targetFile) {
+      toast.error("Please select a file from your uploads using the dropdown");
+      return;
+    }
     if (!initPassword.trim()) {
       toast.error("Please enter the decryption password for this file");
       return;
@@ -410,16 +588,23 @@ export default function DashboardPage() {
 
     try {
       setIsSubmitting(true);
-      await initializeFileShards(selectedGroupDetails.group.id, initFileTarget.id, {
+      // If file not yet attached to this group, automatically share it
+      const isAlreadyInGroup = selectedGroupDetails.group.files.some((f) => f.id === targetFile.id);
+      if (!isAlreadyInGroup) {
+        await shareFileToGroup(selectedGroupDetails.group.id, targetFile.token);
+      }
+
+      await initializeFileShards(selectedGroupDetails.group.id, targetFile.id, {
         password: initPassword.trim(),
         thresholdK: Number(initThreshold) || 2,
       });
       toast.success("Shamir Secret Sharing initialized across all group members!");
       setInitShamirOpened(false);
       setInitPassword("");
-      // Refresh group details
+      // Refresh group details and user profile
       const details = await fetchGroupDetails(selectedGroupDetails.group.id);
       setSelectedGroupDetails(details);
+      loadData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to initialize Shamir secret sharing";
       toast.error(msg);
@@ -508,15 +693,14 @@ export default function DashboardPage() {
 
             <Group gap="xs">
               <Button
-                component={Link}
-                to="/"
+                onClick={() => handleOpenUploadModal()}
                 variant="light"
                 color="brand"
                 size="sm"
                 radius="md"
-                leftSection={<Plus size={16} />}
+                leftSection={<UploadCloud size={16} />}
               >
-                Upload File
+                Upload to Vault
               </Button>
 
               <Button
@@ -754,14 +938,13 @@ export default function DashboardPage() {
                 </div>
 
                 <Button
-                  component={Link}
-                  to="/"
+                  onClick={() => handleOpenUploadModal()}
                   color="brand"
                   size="sm"
                   radius="md"
-                  leftSection={<Plus size={16} />}
+                  leftSection={<UploadCloud size={16} />}
                 >
-                  Upload New
+                  Upload to Vault
                 </Button>
               </Group>
 
@@ -777,7 +960,7 @@ export default function DashboardPage() {
                     <Text fz="sm" c="dimmed" maw={400}>
                       Any files you upload while signed in will automatically appear here with full download analytics.
                     </Text>
-                    <Button component={Link} to="/" color="brand" radius="md" mt="xs">
+                    <Button onClick={() => handleOpenUploadModal()} color="brand" radius="md" mt="xs" leftSection={<UploadCloud size={16} />}>
                       Upload Your First File
                     </Button>
                   </Stack>
@@ -1111,17 +1294,44 @@ export default function DashboardPage() {
                   <Title order={5} fz={15}>
                     Files Shared in Group ({selectedGroupDetails.group.files.length})
                   </Title>
+                  <Group gap="xs">
+                    <Button
+                      size="xs"
+                      color="brand"
+                      variant="filled"
+                      leftSection={<UploadCloud size={13} />}
+                      onClick={() => handleOpenUploadModal(selectedGroupDetails.group.id)}
+                    >
+                      Upload to Group Vault
+                    </Button>
+                    <Button
+                      size="xs"
+                      color="orange"
+                      variant="light"
+                      leftSection={<Layers size={13} />}
+                      onClick={() => handleOpenInitShamir()}
+                    >
+                      Configure Shamir's
+                    </Button>
+                  </Group>
                 </Group>
 
                 {/* Quick add file to this group */}
                 <Group gap="xs" mb="sm">
-                  <TextInput
-                    placeholder="Attach file by token (from My Uploads)"
+                  <Select
+                    placeholder="Select file from your uploads to attach to group"
+                    data={(profileData?.files || []).map((f) => ({
+                      value: f.token,
+                      label: `${f.originalName} (${f.token.slice(0, 8)}...) - ${formatBytes(f.sizeBytes)}`,
+                    }))}
                     value={shareFileToken}
-                    onChange={(e) => setShareFileToken(e.target.value)}
+                    onChange={(val) => setShareFileToken(val || "")}
+                    searchable
+                    clearable
                     size="xs"
                     radius="md"
                     style={{ flex: 1 }}
+                    nothingFoundMessage="No uploaded files found"
                   />
                   <Button
                     size="xs"
@@ -1134,9 +1344,20 @@ export default function DashboardPage() {
                 </Group>
 
                 {selectedGroupDetails.group.files.length === 0 ? (
-                  <Text fz="xs" c="dimmed" ta="center" py="md">
-                    No files shared in this group yet. Upload a file or attach one above!
-                  </Text>
+                  <Stack align="center" py="md" gap="xs">
+                    <Text fz="xs" c="dimmed" ta="center">
+                      No files shared in this group yet. Upload directly to this vault or attach an existing file above!
+                    </Text>
+                    <Button
+                      size="xs"
+                      color="brand"
+                      variant="light"
+                      leftSection={<UploadCloud size={13} />}
+                      onClick={() => handleOpenUploadModal(selectedGroupDetails.group.id)}
+                    >
+                      Upload First File to Group
+                    </Button>
+                  </Stack>
                 ) : (
                   <Stack gap="xs">
                     {selectedGroupDetails.group.files.map((file) => (
@@ -1472,6 +1693,30 @@ export default function DashboardPage() {
                 Splits the decryption password into cryptographic shares across all <strong>{selectedGroupDetails?.group.groupMembers.length}</strong> group members. Only when <strong>k</strong> members pool their shares can the file be unlocked.
               </Text>
 
+              <Select
+                required
+                label="Select File Token (from your uploaded files)"
+                description="Choose the uploaded file to configure with Shamir's Secret Sharing"
+                placeholder={(profileData?.files?.length || 0) > 0 ? "Select an uploaded file..." : "No uploaded files found"}
+                data={[
+                  ...(profileData?.files || []).map((f) => ({
+                    value: f.token,
+                    label: `${f.originalName} (${f.token.slice(0, 8)}...) • ${formatBytes(f.sizeBytes)}${f.shamirK ? ` [${f.shamirK}-of-${f.shamirN} SSS]` : ""}`,
+                  })),
+                  ...(selectedGroupDetails?.group.files || [])
+                    .filter((gf) => !(profileData?.files || []).some((pf) => pf.token === gf.token))
+                    .map((f) => ({
+                      value: f.token,
+                      label: `${f.originalName} (${f.token.slice(0, 8)}...) • ${formatBytes(f.sizeBytes)}${f.shamirK ? ` [${f.shamirK}-of-${f.shamirN} SSS]` : ""}`,
+                    })),
+                ]}
+                value={initSelectedToken}
+                onChange={handleSelectTokenForShamir}
+                searchable
+                radius="md"
+                nothingFoundMessage="No uploaded files found"
+              />
+
               <PasswordInput
                 required
                 label="File Encryption Password"
@@ -1535,6 +1780,150 @@ export default function DashboardPage() {
 
               <Button type="submit" color="brand" radius="md" loading={isSubmitting} mt="xs">
                 Save Threshold Settings
+              </Button>
+            </Stack>
+          </form>
+        </Modal>
+
+        {/* MODAL: DIRECT GROUP VAULT UPLOAD */}
+        <Modal
+          opened={uploadModalOpened}
+          onClose={() => {
+            if (!isVaultUploading) setUploadModalOpened(false);
+          }}
+          title={
+            <Group gap="xs">
+              <ThemeIcon color="brand" variant="light" radius="md">
+                <UploadCloud size={18} />
+              </ThemeIcon>
+              <Text fw={700}>Upload to Group Vault</Text>
+            </Group>
+          }
+          size="md"
+          radius="md"
+        >
+          <form onSubmit={handlePerformVaultUpload}>
+            <Stack gap="sm">
+              <Text fz="xs" c="dimmed">
+                Upload confidential files directly into your group vault with optional client-side AES-GCM encryption and Shamir's Secret Sharing ($k$-of-$n$).
+              </Text>
+
+              <Select
+                required
+                label="Target Group Vault"
+                description="Select which group vault this file belongs to"
+                placeholder={groups.length > 0 ? "Select group vault..." : "No groups available"}
+                data={groups.map((g) => ({
+                  value: g.id,
+                  label: `${g.name} (${g.memberCount} members • ${g.thresholdK}-of-${g.totalMembersN} SSS)`,
+                }))}
+                value={uploadTargetGroupId}
+                onChange={(val) => {
+                  setUploadTargetGroupId(val || "");
+                  const grp = groups.find((g) => g.id === val);
+                  if (grp) setUploadThresholdK(grp.thresholdK || 2);
+                }}
+                radius="md"
+              />
+
+              <FileInput
+                required
+                label="Select File"
+                placeholder="Click to choose a file"
+                value={uploadFile}
+                onChange={setUploadFile}
+                radius="md"
+                leftSection={<FileText size={16} />}
+              />
+
+              {uploadFile && (
+                <Text fz="xs" c="dimmed">
+                  Selected: <strong>{uploadFile.name}</strong> ({formatBytes(uploadFile.size)})
+                </Text>
+              )}
+
+              <Select
+                label="Expiration Time"
+                value={uploadExpiryHours}
+                onChange={(val) => setUploadExpiryHours(val || "24")}
+                data={[
+                  { value: "1", label: "1 hour" },
+                  { value: "6", label: "6 hours" },
+                  { value: "24", label: "24 hours (1 day)" },
+                  { value: "72", label: "3 days" },
+                  { value: "168", label: "7 days" },
+                  { value: "720", label: "30 days" },
+                ]}
+                radius="md"
+              />
+
+              <Divider my="xs" />
+
+              <Switch
+                label="Enable Shamir's Secret Sharing (k-of-n)"
+                description="Splits file key into mathematical shards across members. Only k members can reconstruct it."
+                checked={uploadWithShamir}
+                onChange={(e) => setUploadWithShamir(e.currentTarget.checked)}
+                color="orange"
+              />
+
+              {uploadWithShamir && (
+                <Stack gap="xs" p="xs" style={{ background: "rgba(239, 100, 48, 0.05)", borderRadius: 8 }}>
+                  <NumberInput
+                    required
+                    label="Shamir Threshold (k)"
+                    description="Minimum members required to reconstruct the file key"
+                    value={uploadThresholdK}
+                    onChange={setUploadThresholdK}
+                    min={2}
+                    max={
+                      groups.find((g) => g.id === uploadTargetGroupId)?.memberCount ||
+                      groups.find((g) => g.id === uploadTargetGroupId)?.totalMembersN ||
+                      10
+                    }
+                    radius="md"
+                  />
+                  <PasswordInput
+                    label="Secret File Key / Password (optional)"
+                    description="Leave empty to automatically generate a cryptographic 256-bit secret key"
+                    placeholder="Auto-generated if left blank"
+                    value={uploadPassword}
+                    onChange={(e) => setUploadPassword(e.target.value)}
+                    radius="md"
+                  />
+                </Stack>
+              )}
+
+              {!uploadWithShamir && (
+                <PasswordInput
+                  label="Password Protection (optional)"
+                  description="Standard AES-GCM client-side encryption. Leave blank for unencrypted storage."
+                  placeholder="Optional file password"
+                  value={uploadPassword}
+                  onChange={(e) => setUploadPassword(e.target.value)}
+                  radius="md"
+                />
+              )}
+
+              {isVaultUploading && (
+                <Stack gap="xs" mt="xs">
+                  <Progress value={vaultUploadProgress} color="brand" striped animated />
+                  <Text fz="xs" c="dimmed" ta="center">
+                    {vaultUploadStage || `${vaultUploadProgress}% uploaded...`}
+                  </Text>
+                </Stack>
+              )}
+
+              <Button
+                type="submit"
+                color="brand"
+                radius="md"
+                loading={isVaultUploading}
+                disabled={!uploadFile || !uploadTargetGroupId}
+                mt="xs"
+                leftSection={<UploadCloud size={16} />}
+              >
+                {uploadWithShamir ? "Encrypt, Shard & Upload to Vault" : "Upload to Group Vault"}
               </Button>
             </Stack>
           </form>

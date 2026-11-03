@@ -721,7 +721,7 @@ export default function DownloadPageV2() {
       {import.meta.env.DEV && (
         <Paper withBorder p="xs" mb="md">
           <Group justify="space-between">
-            <Text size="xs" c="dimmed">Sendly Download developer mode</Text>
+            <Text size="xs" c="dimmed">VaultHub Download developer mode</Text>
             <Switch size="xs" label="Show technical details" checked={showDeveloperDetails} onChange={(e) => setShowDeveloperDetails(e.currentTarget.checked)} />
           </Group>
         </Paper>
@@ -778,7 +778,7 @@ export default function DownloadPageV2() {
             </Paper>
             <div>
               <Title order={3}>Download files</Title>
-              <Text fz="xs" c="dimmed">Shared securely with Sendly</Text>
+              <Text fz="xs" c="dimmed">Shared securely with VaultHub</Text>
             </div>
           </Group>
 
@@ -978,7 +978,7 @@ export default function DownloadPageV2() {
                     {file.isEncrypted && (
                       <Group gap={8} wrap="nowrap" align="flex-start">
                         <Lock size={14} style={{ color: "var(--mantine-color-brand-6)", flexShrink: 0, marginTop: 2 }} />
-                        <Text fz="xs" c="dimmed">The password never reaches us. Unlocking happens on your device.</Text>
+                        <Text fz="xs" c="dimmed">The password never reaches me. Unlocking happens on your device.</Text>
                       </Group>
                     )}
                     <Group gap={8} wrap="nowrap" align="flex-start">

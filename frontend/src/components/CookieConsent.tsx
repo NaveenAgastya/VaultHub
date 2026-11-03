@@ -42,10 +42,10 @@ export function CookieConsent() {
           <Cookie size={20} color="var(--mantine-color-brand-6)" />
         </div>
         <div style={{ flex: 1 }}>
-          <Text fz="sm" fw={700} mb={4}>We use functional cookies</Text>
+          <Text fz="sm" fw={700} mb={4}>Functional cookies only</Text>
           <Text fz="xs" c="dimmed" mb="md" lh={1.5}>
-            VaultHub uses a small technical cookie to keep the service safe (rate limiting) and remember your theme. We do not use tracking or advertising cookies.
-            Read our <a href="/cookies" style={{ color: "var(--mantine-color-brand-6)", textDecoration: "underline" }}>Cookie Policy</a>.
+            VaultHub uses a small technical cookie to keep the service safe (rate limiting) and remember your theme. I do not use tracking or advertising cookies.
+            Read the <a href="/cookies" style={{ color: "var(--mantine-color-brand-6)", textDecoration: "underline" }}>Cookie Policy</a>.
           </Text>
           <Button size="xs" fullWidth onClick={handleAccept}>Got it</Button>
         </div>
