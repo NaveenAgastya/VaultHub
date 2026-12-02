@@ -287,8 +287,21 @@ export async function shareFileToGroup(req: AuthenticatedRequest, res: Response)
       });
     }
 
-    const file = await prisma.file.findUnique({
-      where: { token: fileToken }
+    let cleanToken = String(fileToken).trim();
+    if (cleanToken.includes("/file/")) {
+      const match = cleanToken.match(/\/file\/([a-zA-Z0-9_-]+)/);
+      if (match) {
+        cleanToken = match[1];
+      }
+    }
+
+    const file = await prisma.file.findFirst({
+      where: {
+        OR: [
+          { token: cleanToken },
+          { id: cleanToken }
+        ]
+      }
     });
 
     if (!file) {
@@ -440,7 +453,13 @@ export async function getFileShards(req: AuthenticatedRequest, res: Response) {
     }
 
     const file = await prisma.file.findFirst({
-      where: { id: fileId, groupId },
+      where: {
+        groupId,
+        OR: [
+          { id: fileId },
+          { token: fileId }
+        ]
+      },
       include: {
         group: true,
         fileShards: {
@@ -539,7 +558,13 @@ export async function initializeFileShards(req: AuthenticatedRequest, res: Respo
     }
 
     let file = await prisma.file.findFirst({
-      where: { id: fileId, groupId }
+      where: {
+        groupId,
+        OR: [
+          { id: fileId },
+          { token: fileId }
+        ]
+      }
     });
 
     if (!file) {
@@ -587,12 +612,12 @@ export async function initializeFileShards(req: AuthenticatedRequest, res: Respo
       const generatedShares = splitSecret(password, totalMembersN, k);
 
       // Clean existing shards for this file
-      await prisma.fileShard.deleteMany({ where: { fileId } });
+      await prisma.fileShard.deleteMany({ where: { fileId: file.id } });
 
       // Create shard for each group member
       await prisma.fileShard.createMany({
         data: groupMembers.map((member, idx) => ({
-          fileId,
+          fileId: file.id,
           userId: member.userId,
           shareX: generatedShares[idx].x,
           shareY: generatedShares[idx].y,
@@ -600,19 +625,23 @@ export async function initializeFileShards(req: AuthenticatedRequest, res: Respo
         }))
       });
 
+      const passwordHash = crypto.createHash("sha256").update(password).digest("hex");
+
       await prisma.file.update({
-        where: { id: fileId },
+        where: { id: file.id },
         data: {
           shamirK: k,
           shamirN: totalMembersN,
-          isEncrypted: true
+          isEncrypted: true,
+          passwordHash: file.passwordHash || passwordHash
         }
       });
 
       return res.json({
         success: true,
         data: {
-          fileId,
+          fileId: file.id,
+          fileToken: file.token,
           thresholdK: k,
           totalMembersN,
           shardsCount: generatedShares.length
@@ -622,11 +651,11 @@ export async function initializeFileShards(req: AuthenticatedRequest, res: Respo
 
     // If client supplied shares array
     if (Array.isArray(shares) && shares.length >= k) {
-      await prisma.fileShard.deleteMany({ where: { fileId } });
+      await prisma.fileShard.deleteMany({ where: { fileId: file.id } });
 
       await prisma.fileShard.createMany({
         data: shares.map((s: any) => ({
-          fileId,
+          fileId: file.id,
           userId: s.userId,
           shareX: Number(s.shareX),
           shareY: String(s.shareY),
@@ -635,7 +664,7 @@ export async function initializeFileShards(req: AuthenticatedRequest, res: Respo
       });
 
       await prisma.file.update({
-        where: { id: fileId },
+        where: { id: file.id },
         data: {
           shamirK: k,
           shamirN: shares.length,
@@ -646,7 +675,8 @@ export async function initializeFileShards(req: AuthenticatedRequest, res: Respo
       return res.json({
         success: true,
         data: {
-          fileId,
+          fileId: file.id,
+          fileToken: file.token,
           thresholdK: k,
           totalMembersN: shares.length,
           shardsCount: shares.length
@@ -686,9 +716,26 @@ export async function contributeFileShard(req: AuthenticatedRequest, res: Respon
       });
     }
 
+    const file = await prisma.file.findFirst({
+      where: {
+        groupId,
+        OR: [
+          { id: fileId },
+          { token: fileId }
+        ]
+      }
+    });
+
+    if (!file) {
+      return res.status(404).json({
+        success: false,
+        error: { code: "FILE_NOT_FOUND", message: "File not found in this group." }
+      });
+    }
+
     const shard = await prisma.fileShard.findUnique({
       where: {
-        fileId_userId: { fileId, userId }
+        fileId_userId: { fileId: file.id, userId }
       }
     });
 
@@ -743,7 +790,13 @@ export async function reconstructFileKey(req: AuthenticatedRequest, res: Respons
     }
 
     const file = await prisma.file.findFirst({
-      where: { id: fileId, groupId },
+      where: {
+        groupId,
+        OR: [
+          { id: fileId },
+          { token: fileId }
+        ]
+      },
       include: {
         group: true,
         fileShards: true
@@ -811,6 +864,15 @@ export async function reconstructFileKey(req: AuthenticatedRequest, res: Respons
 
     // Reconstruct secret key using Shamir Lagrange interpolation over GF(256)
     const reconstructedKey = combineShares(gatheredShares, thresholdK);
+
+    // If file.passwordHash was missing, update it so direct download link also works
+    if (!file.passwordHash && reconstructedKey) {
+      const derivedHash = crypto.createHash("sha256").update(reconstructedKey).digest("hex");
+      await prisma.file.update({
+        where: { id: file.id },
+        data: { passwordHash: derivedHash }
+      }).catch(() => undefined);
+    }
 
     // Generate S3 download URL for the encrypted file
     const downloadUrl = await generateDownloadUrl(file.storedName, file.originalName);

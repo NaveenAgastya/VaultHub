@@ -282,6 +282,7 @@ export async function createUpload(req:Request ,res:Response){
       res.json({
         success:true,
         data:{
+            id: fileRecord.id,
             token:fileRecord.token,
             //the link the user will share with their friend
             shareUrl: `${process.env.FRONTEND_URL || "http://localhost:5173"}/file/${fileRecord.token}`,

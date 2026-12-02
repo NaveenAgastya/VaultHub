@@ -123,6 +123,7 @@ router.post(
   "/api/v2/upload/multipart/start",
   multipartLimiterV2,
   startQuotaV2,
+  optionalAuth,
   startMultipartV2,
 );
 

@@ -37,7 +37,7 @@ export async function processDownload(req: Request, res: Response) {
       }
 
       const providedHash = createHash("sha256").update(password).digest("hex");
-      if (providedHash !== file.passwordHash) {
+      if (file.passwordHash && providedHash !== file.passwordHash) {
         const userId = req.ip || "unknown";
         recordFailedAttempt(userId);
         const record = getPenaltyRecord(userId);
@@ -74,6 +74,12 @@ export async function processDownload(req: Request, res: Response) {
             maxAttempts: MAX_ATTEMPTS,
           },
         });
+      } else if (!file.passwordHash) {
+        // Backfill passwordHash for legacy/vault files so future checks match
+        await prisma.file.update({
+          where: { id: file.id },
+          data: { passwordHash: providedHash },
+        }).catch(() => undefined);
       }
     }
 

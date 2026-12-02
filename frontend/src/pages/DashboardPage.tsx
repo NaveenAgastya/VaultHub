@@ -78,6 +78,7 @@ import type {
   FileShardsData,
 } from "../lib/authApi";
 import { decryptFileAuto, encryptFile } from "../lib/crypto";
+import { hashPasswordV2 } from "../lib/crypto.v2";
 import {
   downloadBlobWithProgress,
   triggerDownloadFromBlob,
@@ -267,7 +268,14 @@ export default function DashboardPage() {
       return;
     }
     try {
-      await shareFileToGroup(groupId, shareFileToken);
+      let cleanToken = shareFileToken.trim();
+      if (cleanToken.includes("/file/")) {
+        const match = cleanToken.match(/\/file\/([a-zA-Z0-9_-]+)/);
+        if (match) {
+          cleanToken = match[1];
+        }
+      }
+      await shareFileToGroup(groupId, cleanToken);
       toast.success("File added to group!");
       setShareFileToken("");
       const details = await fetchGroupDetails(groupId);
@@ -468,6 +476,7 @@ export default function DashboardPage() {
       let fileToUpload: File | Blob = uploadFile;
       let salt: string | null = null;
       let iv: string | null = null;
+      let passwordHash: string | null = null;
 
       if (shouldEncrypt) {
         setVaultUploadStage("Encrypting file client-side (AES-GCM-256)...");
@@ -475,6 +484,7 @@ export default function DashboardPage() {
         fileToUpload = encResult.encryptedFile;
         salt = encResult.salt;
         iv = encResult.iv;
+        passwordHash = await hashPasswordV2(secretKey);
         setVaultUploadProgress(25);
       }
 
@@ -485,6 +495,7 @@ export default function DashboardPage() {
         mimeType: shouldEncrypt ? "application/octet-stream" : (uploadFile.type || "application/octet-stream"),
         sizeBytes: fileToUpload.size,
         isEncrypted: shouldEncrypt,
+        passwordHash,
         iv,
         salt,
         expirySeconds,
@@ -508,7 +519,7 @@ export default function DashboardPage() {
       if (uploadWithShamir) {
         setVaultUploadStage("Splitting secret key into Shamir shards across members...");
         setVaultUploadProgress(85);
-        await initializeFileShards(uploadTargetGroupId, metaRes.data.token, {
+        await initializeFileShards(uploadTargetGroupId, (metaRes.data as any).id || metaRes.data.token, {
           password: secretKey,
           thresholdK: kVal,
         });
@@ -1317,9 +1328,9 @@ export default function DashboardPage() {
                 </Group>
 
                 {/* Quick add file to this group */}
-                <Group gap="xs" mb="sm">
+                <Group gap="xs" mb="sm" wrap="wrap">
                   <Select
-                    placeholder="Select file from your uploads to attach to group"
+                    placeholder="Select from your uploads..."
                     data={(profileData?.files || []).map((f) => ({
                       value: f.token,
                       label: `${f.originalName} (${f.token.slice(0, 8)}...) - ${formatBytes(f.sizeBytes)}`,
@@ -1330,8 +1341,16 @@ export default function DashboardPage() {
                     clearable
                     size="xs"
                     radius="md"
-                    style={{ flex: 1 }}
+                    style={{ minWidth: 230, flex: 1 }}
                     nothingFoundMessage="No uploaded files found"
+                  />
+                  <TextInput
+                    placeholder="Or paste file link / token (e.g. http://localhost:5173/file/...)"
+                    value={shareFileToken}
+                    onChange={(e) => setShareFileToken(e.target.value)}
+                    size="xs"
+                    radius="md"
+                    style={{ minWidth: 260, flex: 1 }}
                   />
                   <Button
                     size="xs"
